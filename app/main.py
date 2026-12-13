@@ -135,10 +135,26 @@ async def github_callback(request: Request, code: str = "", state: str = "", err
         )
         if token_response.status_code != 200:
             raise HTTPException(502, "GitHub token exchange failed")
-        token_data = token_response.json()
+        try:
+            token_data = token_response.json()
+        except ValueError:
+            raise HTTPException(502, "GitHub returned an unreadable token response")
+
         access_token = token_data.get("access_token")
         if not access_token:
-            raise HTTPException(400, "GitHub did not return an access token")
+            # GitHub returns safe OAuth error fields such as
+            # incorrect_client_credentials, bad_verification_code, or
+            # redirect_uri_mismatch. Show these, but never expose credentials.
+            oauth_error = str(token_data.get("error") or "unknown_error")[:100]
+            oauth_description = str(
+                token_data.get("error_description") or "No explanation was provided by GitHub."
+            )[:240]
+            raise HTTPException(
+                400,
+                f"GitHub OAuth failed ({oauth_error}): {oauth_description}. "
+                "Check that the Client ID and Client Secret belong to the same OAuth App "
+                "and that its callback URL exactly matches APP_URL + /auth/github/callback.",
+            )
         headers = {"Authorization": f"Bearer {access_token}", "Accept": "application/vnd.github+json"}
         user_response = await client.get("https://api.github.com/user", headers=headers)
         if user_response.status_code != 200:
