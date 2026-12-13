@@ -93,9 +93,19 @@ const repoStatus = document.getElementById("repo-status");
 const repoCount = document.getElementById("repo-count");
 async function loadRepos() {
   if (!repoList) return;
-  repoStatus.textContent = "Loading repositories…";
+  repoStatus.textContent = "Checking GitHub connection…";
   repoList.replaceChildren();
   try {
+    const sessionResponse = await fetch("/api/session", {headers: {"Accept": "application/json"}});
+    if (!sessionResponse.ok) throw new Error("Could not verify your GitHub connection. Refresh the page.");
+    const session = await sessionResponse.json();
+    if (!session.github_connected) {
+      repoStatus.textContent = "Your previous GitHub session expired. Reconnect GitHub to continue.";
+      await fetch("/auth/logout", {method: "POST"});
+      window.location.reload();
+      return;
+    }
+    repoStatus.textContent = "Loading repositories…";
     const response = await fetch("/api/repos", {headers: {"Accept": "application/json"}});
     const data = await response.json();
     if (!response.ok) throw new Error(data.detail || "Could not load repositories");
