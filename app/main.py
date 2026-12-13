@@ -512,3 +512,43 @@ async def github_logout(request: Request):
             db.execute("DELETE FROM github_tokens WHERE github_id=?", (int(user["id"]),))
     request.session.clear()
     return RedirectResponse("/", status_code=303)
+
+
+WORKER_URL = os.getenv("WORKER_URL", "").strip().rstrip("/")
+WORKER_SHARED_SECRET = os.getenv("WORKER_SHARED_SECRET", "").strip()
+
+
+@app.get("/api/worker/status")
+async def worker_status(request: Request):
+    if not request.session.get("github_user"):
+        raise HTTPException(401, "Connect GitHub first")
+    if not WORKER_URL or not WORKER_SHARED_SECRET:
+        return {
+            "connected": False,
+            "runtime_enabled": False,
+            "status": "not_configured",
+            "message": "Set WORKER_URL and WORKER_SHARED_SECRET in SMART-HOST variables."
+        }
+    try:
+        async with httpx.AsyncClient(timeout=8) as client:
+            response = await client.get(
+                f"{WORKER_URL}/internal/v1/status",
+                headers={"X-Worker-Secret": WORKER_SHARED_SECRET},
+            )
+        if response.status_code == 401:
+            return {"connected": False, "runtime_enabled": False, "status": "unauthorized",
+                    "message": "Worker secret does not match. Check both services."}
+        if response.status_code != 200:
+            return {"connected": False, "runtime_enabled": False, "status": "unavailable",
+                    "message": f"Worker returned HTTP {response.status_code}."}
+        payload = response.json()
+        return {
+            "connected": True,
+            "runtime_enabled": False,
+            "status": "connected",
+            "execution_engine": payload.get("execution_engine", "not_configured"),
+            "message": "Worker connection verified. Secure isolated execution is not installed yet."
+        }
+    except httpx.RequestError:
+        return {"connected": False, "runtime_enabled": False, "status": "unreachable",
+                "message": "Could not reach SMART-WORKER. Check its private URL and port."}
