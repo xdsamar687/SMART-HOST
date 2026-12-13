@@ -108,6 +108,12 @@ async function loadRepos() {
     repoStatus.textContent = "Loading repositories…";
     const response = await fetch("/api/repos", {headers: {"Accept": "application/json"}});
     const data = await response.json();
+    if (response.status === 401) {
+      repoStatus.textContent = "GitHub session expired. Reconnecting is required…";
+      await fetch("/auth/logout", {method: "POST"});
+      window.location.reload();
+      return;
+    }
     if (!response.ok) throw new Error(data.detail || "Could not load repositories");
     repoCount.textContent = data.count;
     repoStatus.textContent = data.count ? "Choose a repository to add it to your projects." : "No accessible repositories found.";
