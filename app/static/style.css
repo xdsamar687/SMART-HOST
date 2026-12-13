@@ -24,3 +24,10 @@ footer b{color:#6257e8}
 .repo-card b,.repo-card small{display:block;overflow-wrap:anywhere}.repo-card b{font-size:13px}.repo-card small{font-size:10px;color:var(--muted);margin-top:5px}
 .repo-card a{flex:0 0 auto;color:#6257e8;font-size:11px;font-weight:900;text-decoration:none}
 @media(max-width:600px){.repo-list{grid-template-columns:1fr}.connected-row{align-items:flex-start;flex-direction:column}.repo-toolbar{align-items:center}}
+
+/* Owner-provided portrait background, softened to keep dashboard text readable. */
+body{position:relative;isolation:isolate;background:linear-gradient(135deg,#f7f8ff,#eef5ff)}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(115deg,rgba(247,248,255,.82),rgba(240,247,255,.76)),url('/static/smart-boy-bg.svg') center 34%/cover no-repeat;opacity:1}
+.welcome,.stat,.panel,.social-panel{background-color:rgba(255,255,255,.88);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
+.sidebar{background:rgba(255,255,255,.88);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+@media(max-width:850px){body::before{background-position:center 30%;background-attachment:fixed}}
