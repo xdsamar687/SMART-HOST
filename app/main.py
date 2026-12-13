@@ -102,6 +102,25 @@ async def health():
     }
 
 
+@app.get("/api/session")
+async def api_session(request: Request):
+    user = request.session.get("github_user")
+    if not user:
+        return {"github_connected": False}
+    with sqlite3.connect(DB_PATH) as db:
+        row = db.execute(
+            "SELECT encrypted_token FROM github_tokens WHERE github_id=?",
+            (int(user["id"]),),
+        ).fetchone()
+    if not row:
+        return {"github_connected": False}
+    try:
+        get_fernet().decrypt(row[0])
+    except (InvalidToken, ValueError, HTTPException):
+        return {"github_connected": False}
+    return {"github_connected": True}
+
+
 @app.get("/", response_class=HTMLResponse)
 async def dashboard(request: Request):
     return templates.TemplateResponse(
