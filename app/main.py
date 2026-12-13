@@ -41,6 +41,16 @@ def init_db():
             encrypted_token BLOB NOT NULL,
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS projects (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            github_id INTEGER NOT NULL,
+            repo_id INTEGER NOT NULL,
+            full_name TEXT NOT NULL,
+            default_branch TEXT NOT NULL,
+            language TEXT NOT NULL DEFAULT 'Unknown',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(github_id, repo_id)
+        )""")
 
 
 def get_fernet():
@@ -192,6 +202,64 @@ async def list_repositories(request: Request):
         for repo in response.json()
     ]
     return {"repositories": repos, "count": len(repos)}
+
+
+@app.get("/api/projects")
+async def list_projects(request: Request):
+    user = request.session.get("github_user")
+    if not user:
+        raise HTTPException(401, "Connect GitHub first")
+    with sqlite3.connect(DB_PATH) as db:
+        rows = db.execute(
+            "SELECT id, repo_id, full_name, default_branch, language, created_at "
+            "FROM projects WHERE github_id=? ORDER BY id DESC",
+            (int(user["id"]),),
+        ).fetchall()
+    return {"projects": [
+        {"id": row[0], "repo_id": row[1], "full_name": row[2],
+         "default_branch": row[3], "language": row[4], "created_at": row[5]}
+        for row in rows
+    ], "count": len(rows)}
+
+
+@app.post("/api/projects/select")
+async def select_project(request: Request):
+    user = request.session.get("github_user")
+    if not user:
+        raise HTTPException(401, "Connect GitHub first")
+    try:
+        payload = await request.json()
+        repo_id = int(payload.get("repo_id", 0))
+    except (ValueError, TypeError):
+        raise HTTPException(400, "A valid repo_id is required")
+    if repo_id <= 0:
+        raise HTTPException(400, "A valid repo_id is required")
+    token = load_token(int(user["id"]))
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+    async with httpx.AsyncClient(timeout=20) as client:
+        response = await client.get(
+            "https://api.github.com/repositories/" + str(repo_id), headers=headers
+        )
+    if response.status_code == 404:
+        raise HTTPException(404, "Repository not found or not accessible")
+    if response.status_code == 401:
+        raise HTTPException(401, "GitHub authorization expired; reconnect GitHub")
+    if response.status_code != 200:
+        raise HTTPException(502, "Could not verify repository with GitHub")
+    repo = response.json()
+    if int(repo.get("owner", {}).get("id", -1)) != int(user["id"]) and not repo.get("permissions", {}).get("push", False):
+        raise HTTPException(403, "You need write access to select this repository")
+    with sqlite3.connect(DB_PATH) as db:
+        db.execute(
+            "INSERT INTO projects(github_id, repo_id, full_name, default_branch, language) "
+            "VALUES(?,?,?,?,?) ON CONFLICT(github_id, repo_id) DO UPDATE SET "
+            "full_name=excluded.full_name, default_branch=excluded.default_branch, language=excluded.language",
+            (int(user["id"]), repo_id, repo["full_name"], repo["default_branch"], repo.get("language") or "Unknown"),
+        )
+    return {"status": "saved", "project": {
+        "repo_id": repo_id, "full_name": repo["full_name"],
+        "default_branch": repo["default_branch"], "language": repo.get("language") or "Unknown",
+    }}
 
 
 @app.post("/auth/logout")
