@@ -7,6 +7,7 @@ Premium-light FastAPI control panel for a Python and Node.js bot-hosting platfor
 - GitHub OAuth authorization with one-time state validation.
 - Encrypted GitHub access-token storage using Fernet.
 - Authenticated repository listing (up to 100 recently updated repositories).
+- Authenticated project selection: verifies repository access with GitHub and stores selected projects in SQLite.
 - Disconnect/revoke local stored GitHub token.
 - Health endpoint reports whether OAuth configuration is present.
 
@@ -39,4 +40,4 @@ uvicorn app.main:app --reload
 ```
 
 ## Important production limitations
-**Repository import is not bot deployment.** This version does not execute user code. Before enabling public deployments, build a separate worker service with rootless isolated containers, strict CPU/RAM/PID/disk/time limits, network egress policy, job queue, persistent database, per-user authentication/quotas, encrypted environment secrets, audit logs, abuse reporting, and an operator kill switch. Never expose the web process or Docker socket as an arbitrary-code runner.
+**Project selection is not bot deployment.** This version can connect GitHub, list repositories, and save selected projects, but it does not execute user code. Before enabling public deployments, build a separate worker service with rootless isolated containers, strict CPU/RAM/PID/disk/time limits, network egress policy, job queue, persistent database, per-user authentication/quotas, encrypted environment secrets, audit logs, abuse reporting, and an operator kill switch. Never expose the web process or Docker socket as an arbitrary-code runner.
