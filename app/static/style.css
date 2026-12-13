@@ -34,3 +34,8 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 
 .brand-photo{display:block;object-fit:cover;border-radius:50%;padding:2px;background:linear-gradient(135deg,#635bff,#16b9e8,#ed4ca8);box-shadow:0 5px 16px #6257e844}
 .avatar-photo{display:block;object-fit:cover;border-radius:50%;border:3px solid #fff;box-shadow:0 5px 18px #6257e855}
+
+.repo-card{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.repo-card>div{flex:1;min-width:150px}
+.repo-card .small-btn{border:0;cursor:pointer}
+.repo-card .small-btn:disabled{opacity:.65;cursor:wait}
