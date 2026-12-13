@@ -23,9 +23,14 @@ APP_URL = os.getenv("APP_URL", "").rstrip("/")
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
 
 app = FastAPI(title="SMART HOST", version="0.2.0", description="SMART HOST control plane")
+if not APP_SECRET:
+    raise RuntimeError("APP_SECRET_KEY must be configured; refusing to start with an insecure fallback.")
+if len(APP_SECRET) < 32:
+    raise RuntimeError("APP_SECRET_KEY must contain at least 32 characters.")
+
 app.add_middleware(
     SessionMiddleware,
-    secret_key=APP_SECRET or "unsafe-development-secret-change-me",
+    secret_key=APP_SECRET,
     session_cookie="smart_host_session",
     same_site="lax",
     https_only=COOKIE_SECURE,
