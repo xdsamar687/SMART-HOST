@@ -94,7 +94,30 @@ async function loadRepos() {
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       link.textContent = "View ↗";
-      card.append(info, link);
+      const pick = document.createElement("button");
+      pick.type = "button";
+      pick.className = "small-btn";
+      pick.textContent = "Add project";
+      pick.addEventListener("click", async () => {
+        pick.disabled = true;
+        pick.textContent = "Saving…";
+        try {
+          const saved = await fetch("/api/projects/select", {
+            method: "POST",
+            headers: {"Content-Type": "application/json", "Accept": "application/json"},
+            body: JSON.stringify({repo_id: repo.id})
+          });
+          const result = await saved.json();
+          if (!saved.ok) throw new Error(result.detail || "Could not save project");
+          pick.textContent = "✓ Added";
+          repoStatus.textContent = result.project.full_name + " added to your SMART HOST projects. Bot deployment is not enabled yet.";
+        } catch (error) {
+          pick.disabled = false;
+          pick.textContent = "Add project";
+          repoStatus.textContent = error.message;
+        }
+      });
+      card.append(info, link, pick);
       repoList.append(card);
     }
   } catch (error) {
