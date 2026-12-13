@@ -13,10 +13,10 @@
       <div class="brand"><span class="brand-mark">S</span><span>SMART <b>HOST</b></span></div>
       <p class="nav-label">WORKSPACE</p>
       <a class="nav active" href="/">◫ &nbsp; Dashboard</a>
-      <a class="nav disabled" href="#projects" aria-disabled="true">▣ &nbsp; Projects <small>Coming soon</small></a>
-      <a class="nav disabled" href="#deployments" aria-disabled="true">⌘ &nbsp; Deployments <small>Coming soon</small></a>
-      <a class="nav disabled" href="#bots" aria-disabled="true">▤ &nbsp; Bots <small>Coming soon</small></a>
-      <a class="nav disabled" href="#logs" aria-disabled="true">☷ &nbsp; Logs <small>Coming soon</small></a>
+      <a class="nav" href="#projects">▣ &nbsp; Projects</a>
+      <a class="nav" href="#deployments">⌘ &nbsp; Deployments</a>
+      <a class="nav" href="#bots">▤ &nbsp; Bots</a>
+      <a class="nav" href="#logs">☷ &nbsp; Logs</a>
       <div class="sidebar-bottom"><span class="online-dot"></span> Control plane online</div>
     </aside>
     <main>
@@ -26,19 +26,34 @@
         <div class="welcome-icon">☁</div>
       </section>
       <section class="stats">
-        <article class="stat"><p>PROJECTS</p><strong>—</strong><small>No projects yet</small></article>
-        <article class="stat"><p>DEPLOYMENTS</p><strong>—</strong><small>GitHub integration pending</small></article>
-        <article class="stat"><p>RUNNING BOTS</p><strong>—</strong><small>Runtime not connected</small></article>
-        <article class="stat"><p>UPTIME</p><strong>—</strong><small>Metrics coming soon</small></article>
+        <article class="stat"><p>PROJECTS</p><strong id="repo-count">—</strong><small>GitHub repositories available</small></article>
+        <article class="stat"><p>DEPLOYMENTS</p><strong>0</strong><small>Deployment engine not enabled</small></article>
+        <article class="stat"><p>RUNNING BOTS</p><strong>0</strong><small>Worker runtime not connected</small></article>
+        <article class="stat"><p>UPTIME</p><strong>—</strong><small>Metrics not connected</small></article>
       </section>
-      <section class="panel">
-        <div class="panel-head"><div><h3>Deploy your first project</h3><p class="muted">GitHub deployment integration is the next setup step.</p></div><span class="tag">IN DEVELOPMENT</span></div>
-        <div class="steps">
-          <div class="step"><span>1</span><div><b>Connect GitHub</b><p>Authorize access to selected repositories.</p></div></div>
-          <div class="step"><span>2</span><div><b>Choose a repository</b><p>Select your Python or Node.js bot project.</p></div></div>
-          <div class="step"><span>3</span><div><b>Configure and deploy</b><p>Set start command and encrypted environment variables.</p></div></div>
-        </div>
-        <button disabled>GitHub connection coming soon</button>
+      <section class="panel" id="projects">
+        <div class="panel-head"><div><h3>GitHub projects</h3><p class="muted">Connect GitHub and choose a repository for your project.</p></div><span class="tag">GITHUB INTEGRATION</span></div>
+        {% if github_user %}
+          <div class="connected-row">
+            <div class="connected-user"><img src="{{ github_user.avatar_url }}" alt="" referrerpolicy="no-referrer"><div><b>Connected as @{{ github_user.login }}</b><small>GitHub account authorized</small></div></div>
+            <form method="post" action="/auth/logout"><button class="secondary-btn" type="submit">Disconnect</button></form>
+          </div>
+          <div class="repo-toolbar"><b>Your repositories</b><button type="button" id="refresh-repos" class="small-btn">Refresh list</button></div>
+          <p id="repo-status" class="muted">Loading repositories…</p>
+          <div id="repo-list" class="repo-list"></div>
+        {% else %}
+          <div class="steps">
+            <div class="step"><span>1</span><div><b>Connect GitHub</b><p>Authorize access to repositories you choose.</p></div></div>
+            <div class="step"><span>2</span><div><b>Choose a repository</b><p>Browse your accessible Python or Node.js projects.</p></div></div>
+            <div class="step"><span>3</span><div><b>Deploy securely</b><p>Deployment stays disabled until isolated workers are configured.</p></div></div>
+          </div>
+          {% if github_configured %}
+            <a class="connect-btn" href="/auth/github">Connect GitHub</a>
+          {% else %}
+            <button disabled>GitHub setup required</button>
+            <p class="setup-note">Owner: add the five Railway variables listed in the setup guide before connecting.</p>
+          {% endif %}
+        {% endif %}
       </section>
       <section class="social-panel">
         <div class="social-heading"><div><p class="eyebrow">STAY CONNECTED</p><h3>Important Links</h3><p class="muted">Join the community or contact the owner.</p></div><span class="link-spark">✦</span></div>
@@ -51,5 +66,43 @@
       <footer><b>SMART HOST</b><span>Made with ❤️ by SMART BOY</span></footer>
     </main>
   </div>
+<script>
+const repoList = document.getElementById("repo-list");
+const repoStatus = document.getElementById("repo-status");
+const repoCount = document.getElementById("repo-count");
+async function loadRepos() {
+  if (!repoList) return;
+  repoStatus.textContent = "Loading repositories…";
+  repoList.replaceChildren();
+  try {
+    const response = await fetch("/api/repos", {headers: {"Accept": "application/json"}});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Could not load repositories");
+    repoCount.textContent = data.count;
+    repoStatus.textContent = data.count ? "Select a repository to inspect it. Deployment is not enabled yet." : "No accessible repositories found.";
+    for (const repo of data.repositories) {
+      const card = document.createElement("article");
+      card.className = "repo-card";
+      const info = document.createElement("div");
+      const title = document.createElement("b");
+      title.textContent = repo.full_name;
+      const meta = document.createElement("small");
+      meta.textContent = repo.language + " · " + repo.default_branch + (repo.private ? " · Private" : " · Public");
+      info.append(title, meta);
+      const link = document.createElement("a");
+      link.href = repo.html_url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "View ↗";
+      card.append(info, link);
+      repoList.append(card);
+    }
+  } catch (error) {
+    repoStatus.textContent = error.message;
+  }
+}
+document.getElementById("refresh-repos")?.addEventListener("click", loadRepos);
+if (repoList) loadRepos();
+</script>
 </body>
 </html>
