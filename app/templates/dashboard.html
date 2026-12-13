@@ -160,6 +160,38 @@ async function loadRepos() {
 }
 document.getElementById("refresh-repos")?.addEventListener("click", loadRepos);
 if (repoList) loadRepos();
+
+const railwayList = document.getElementById("railway-workspaces");
+const railwayStatus = document.getElementById("railway-status");
+async function loadRailwayWorkspaces() {
+  if (!railwayList) return;
+  railwayStatus.textContent = "Loading Railway workspaces…";
+  railwayList.replaceChildren();
+  try {
+    const response = await fetch("/api/railway/workspaces", {headers: {"Accept": "application/json"}});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Could not load Railway workspaces");
+    railwayStatus.textContent = data.count
+      ? "Railway connected. " + data.count + " authorized workspace(s) found."
+      : "No workspaces were shared. Reconnect Railway and select a workspace.";
+    for (const workspace of data.workspaces) {
+      const card = document.createElement("article");
+      card.className = "repo-card";
+      const info = document.createElement("div");
+      const title = document.createElement("b");
+      title.textContent = workspace.name;
+      const meta = document.createElement("small");
+      meta.textContent = "Workspace authorized by your Railway account";
+      info.append(title, meta);
+      card.append(info);
+      railwayList.append(card);
+    }
+  } catch (error) {
+    railwayStatus.textContent = error.message;
+  }
+}
+document.getElementById("refresh-railway")?.addEventListener("click", loadRailwayWorkspaces);
+if (railwayList) loadRailwayWorkspaces();
 </script>
 </body>
 </html>
