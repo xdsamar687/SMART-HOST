@@ -66,7 +66,7 @@
         {% elif railway_configured %}
         <div class="connect-empty compact"><span class="empty-icon">☁</span><b>Connect your Railway account</b><p>Authorize access to the workspace you choose.</p><a class="gradient-btn" href="/auth/railway">Connect Railway ↗</a></div>
         {% else %}
-        <div class="connect-empty compact"><span class="empty-icon">☁</span><b>Cloud account not configured</b><p>This connection is optional. SMART HOST is not limited to Railway.</p></div>
+        <div class="connect-empty compact"><span class="empty-icon">☁</span><b>Railway OAuth not connected</b><p>The Railway API token is verified separately. Optional OAuth is only for listing your authorized workspaces.</p></div>
         {% endif %}
       </section>
       <section class="glass-card activity-card" id="logs">
