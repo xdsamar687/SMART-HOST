@@ -55,6 +55,28 @@
           {% endif %}
         {% endif %}
       </section>
+
+      <section class="panel" id="railway-account">
+        <div class="panel-head"><div><h3>Railway account</h3><p class="muted">Connect your own Railway account. Deployments will use your Railway resources and billing.</p></div><span class="tag">YOUR CLOUD</span></div>
+        {% if railway_user %}
+          <div class="connected-row">
+            <div class="connected-user">
+              {% if railway_user.picture %}<img src="{{ railway_user.picture }}" alt="" referrerpolicy="no-referrer">{% endif %}
+              <div><b>Connected to Railway{% if railway_user.name %} as {{ railway_user.name }}{% endif %}</b><small>{{ railway_user.email }}</small></div>
+            </div>
+            <form method="post" action="/auth/railway/disconnect"><button class="secondary-btn" type="submit">Disconnect Railway</button></form>
+          </div>
+          <div class="repo-toolbar"><b>Your authorized Railway workspaces</b><button type="button" id="refresh-railway" class="small-btn">Refresh</button></div>
+          <p id="railway-status" class="muted">Loading Railway workspaces…</p>
+          <div id="railway-workspaces" class="repo-list"></div>
+        {% elif railway_configured %}
+          <a class="connect-btn" href="/auth/railway">Connect Railway</a>
+          <p class="setup-note">Authorize SMART HOST to access only the Railway workspace(s) you select.</p>
+        {% else %}
+          <button disabled>Railway setup required</button>
+          <p class="setup-note">Owner: add RAILWAY_CLIENT_ID and RAILWAY_CLIENT_SECRET to Railway Variables.</p>
+        {% endif %}
+      </section>
       <section class="panel feature-panel" id="deployments">
         <div class="panel-head"><div><h3>Deployments</h3><p class="muted">Your project build and release activity.</p></div><span class="tag">COMING NEXT</span></div>
         <p class="feature-note">GitHub repository selection is available. Secure build workers are not connected yet, so deployment controls are intentionally disabled.</p>
