@@ -340,6 +340,46 @@ RAILWAY_TOKEN_URL = "https://backboard.railway.com/oauth/token"
 RAILWAY_ME_URL = "https://backboard.railway.com/oauth/me"
 RAILWAY_API_URL = "https://backboard.railway.com/graphql/v2"
 
+RAILWAY_API_TOKEN = os.getenv("RAILWAY_API_TOKEN", "").strip()
+
+
+async def railway_api_token_graphql(query: str, variables: dict | None = None):
+    if not RAILWAY_API_TOKEN:
+        raise HTTPException(503, "RAILWAY_API_TOKEN is not configured")
+    async with httpx.AsyncClient(timeout=20) as client:
+        response = await client.post(
+            RAILWAY_API_URL,
+            headers={
+                "Authorization": f"Bearer {RAILWAY_API_TOKEN}",
+                "Content-Type": "application/json",
+            },
+            json={"query": query, "variables": variables or {}},
+        )
+    try:
+        payload = response.json()
+    except ValueError:
+        raise HTTPException(502, "Railway API returned an unreadable response")
+    if response.status_code != 200 or payload.get("errors"):
+        errors = payload.get("errors") or []
+        message = str(errors[0].get("message", "Railway API request failed"))[:200] if errors else "Railway API request failed"
+        raise HTTPException(502, message)
+    return payload.get("data") or {}
+
+
+@app.get("/api/railway/token-status")
+async def railway_api_token_status(request: Request):
+    if not request.session.get("github_user"):
+        raise HTTPException(401, "Connect GitHub first")
+    data = await railway_api_token_graphql(
+        "query { projects { edges { node { id name } } } }"
+    )
+    projects = [
+        {"id": item["node"]["id"], "name": item["node"]["name"]}
+        for item in (data.get("projects") or {}).get("edges", [])
+        if item.get("node")
+    ]
+    return {"connected": True, "project_count": len(projects), "projects": projects}
+
 
 def save_railway_tokens(railway_sub: str, profile: dict, token_data: dict):
     expires_in = max(60, int(token_data.get("expires_in", 3600)))
