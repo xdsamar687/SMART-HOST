@@ -15,6 +15,8 @@ BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = Path(os.getenv("SMART_HOST_DB", "/tmp/smart_host.sqlite3"))
 CLIENT_ID = os.getenv("GITHUB_CLIENT_ID", "").strip()
 CLIENT_SECRET = os.getenv("GITHUB_CLIENT_SECRET", "").strip()
+RAILWAY_CLIENT_ID = os.getenv("RAILWAY_CLIENT_ID", "").strip()
+RAILWAY_CLIENT_SECRET = os.getenv("RAILWAY_CLIENT_SECRET", "").strip()
 APP_SECRET = os.getenv("APP_SECRET_KEY", "")
 TOKEN_KEY = os.getenv("TOKEN_ENCRYPTION_KEY", "")
 APP_URL = os.getenv("APP_URL", "").rstrip("/")
@@ -41,6 +43,16 @@ def init_db():
             encrypted_token BLOB NOT NULL,
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS railway_tokens (
+            railway_sub TEXT PRIMARY KEY,
+            email TEXT NOT NULL DEFAULT '',
+            name TEXT NOT NULL DEFAULT '',
+            picture TEXT NOT NULL DEFAULT '',
+            encrypted_access_token BLOB NOT NULL,
+            encrypted_refresh_token BLOB NOT NULL,
+            expires_at INTEGER NOT NULL,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""")
         db.execute("""CREATE TABLE IF NOT EXISTS projects (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             github_id INTEGER NOT NULL,
@@ -62,8 +74,16 @@ def get_fernet():
         raise HTTPException(503, "TOKEN_ENCRYPTION_KEY must be a valid Fernet key") from exc
 
 
-def config_ready():
+def github_config_ready():
     return bool(CLIENT_ID and CLIENT_SECRET and APP_SECRET and TOKEN_KEY and APP_URL)
+
+
+def railway_config_ready():
+    return bool(RAILWAY_CLIENT_ID and RAILWAY_CLIENT_SECRET and APP_SECRET and TOKEN_KEY and APP_URL)
+
+
+def config_ready():
+    return github_config_ready()
 
 
 @app.on_event("startup")
@@ -77,7 +97,8 @@ async def health():
         "status": "ok",
         "service": "SMART HOST",
         "version": app.version,
-        "github_oauth_configured": config_ready(),
+        "github_oauth_configured": github_config_ready(),
+        "railway_oauth_configured": railway_config_ready(),
     }
 
 
@@ -88,15 +109,17 @@ async def dashboard(request: Request):
         name="dashboard.html",
         context={
             "title": "SMART HOST",
-            "github_configured": config_ready(),
+            "github_configured": github_config_ready(),
             "github_user": request.session.get("github_user"),
+            "railway_configured": railway_config_ready(),
+            "railway_user": request.session.get("railway_user"),
         },
     )
 
 
 @app.get("/auth/github")
 async def github_login(request: Request):
-    if not config_ready():
+    if not github_config_ready():
         raise HTTPException(
             503,
             "GitHub OAuth is not configured. Set GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, APP_SECRET_KEY, TOKEN_ENCRYPTION_KEY and APP_URL.",
@@ -276,6 +299,176 @@ async def select_project(request: Request):
         "repo_id": repo_id, "full_name": repo["full_name"],
         "default_branch": repo["default_branch"], "language": repo.get("language") or "Unknown",
     }}
+
+
+
+RAILWAY_AUTH_URL = "https://backboard.railway.com/oauth/auth"
+RAILWAY_TOKEN_URL = "https://backboard.railway.com/oauth/token"
+RAILWAY_ME_URL = "https://backboard.railway.com/oauth/me"
+RAILWAY_API_URL = "https://backboard.railway.com/graphql/v2"
+
+
+def save_railway_tokens(railway_sub: str, profile: dict, token_data: dict):
+    expires_in = max(60, int(token_data.get("expires_in", 3600)))
+    access = get_fernet().encrypt(str(token_data["access_token"]).encode())
+    refresh = get_fernet().encrypt(str(token_data["refresh_token"]).encode())
+    with sqlite3.connect(DB_PATH) as db:
+        db.execute(
+            """INSERT INTO railway_tokens
+            (railway_sub,email,name,picture,encrypted_access_token,encrypted_refresh_token,expires_at)
+            VALUES(?,?,?,?,?,?,?)
+            ON CONFLICT(railway_sub) DO UPDATE SET
+            email=excluded.email,name=excluded.name,picture=excluded.picture,
+            encrypted_access_token=excluded.encrypted_access_token,
+            encrypted_refresh_token=excluded.encrypted_refresh_token,
+            expires_at=excluded.expires_at,updated_at=CURRENT_TIMESTAMP""",
+            (railway_sub, profile.get("email", ""), profile.get("name", ""),
+             profile.get("picture", ""), access, refresh,
+             int(__import__("time").time()) + expires_in),
+        )
+
+
+async def railway_refresh_token(railway_sub: str) -> str:
+    import time
+    with sqlite3.connect(DB_PATH) as db:
+        row = db.execute(
+            "SELECT encrypted_access_token,encrypted_refresh_token,expires_at FROM railway_tokens WHERE railway_sub=?",
+            (railway_sub,),
+        ).fetchone()
+    if not row:
+        raise HTTPException(401, "Connect your Railway account first")
+    try:
+        access = get_fernet().decrypt(row[0]).decode()
+        refresh = get_fernet().decrypt(row[1]).decode()
+    except (InvalidToken, ValueError):
+        raise HTTPException(503, "Stored Railway credentials cannot be decrypted; reconnect Railway")
+    if int(row[2]) > int(time.time()) + 90:
+        return access
+    async with httpx.AsyncClient(timeout=20) as client:
+        response = await client.post(
+            RAILWAY_TOKEN_URL,
+            auth=(RAILWAY_CLIENT_ID, RAILWAY_CLIENT_SECRET),
+            data={"grant_type": "refresh_token", "refresh_token": refresh},
+        )
+    if response.status_code != 200:
+        raise HTTPException(401, "Railway authorization expired; reconnect Railway")
+    try:
+        data = response.json()
+        if not data.get("access_token") or not data.get("refresh_token"):
+            raise ValueError("missing token")
+    except (ValueError, TypeError):
+        raise HTTPException(502, "Railway returned an invalid refresh response")
+    with sqlite3.connect(DB_PATH) as db:
+        profile_row = db.execute(
+            "SELECT email,name,picture FROM railway_tokens WHERE railway_sub=?", (railway_sub,)
+        ).fetchone()
+    profile = {"email": profile_row[0], "name": profile_row[1], "picture": profile_row[2]}
+    save_railway_tokens(railway_sub, profile, data)
+    return data["access_token"]
+
+
+async def railway_graphql(railway_sub: str, query: str, variables: dict | None = None):
+    token = await railway_refresh_token(railway_sub)
+    async with httpx.AsyncClient(timeout=30) as client:
+        response = await client.post(
+            RAILWAY_API_URL,
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            json={"query": query, "variables": variables or {}},
+        )
+    if response.status_code == 401:
+        raise HTTPException(401, "Railway authorization expired; reconnect Railway")
+    try:
+        payload = response.json()
+    except ValueError:
+        raise HTTPException(502, "Railway API returned an unreadable response")
+    if response.status_code != 200 or payload.get("errors"):
+        # Do not expose tokens or raw request headers in errors.
+        errors = payload.get("errors") or []
+        message = str(errors[0].get("message", "Railway API request failed"))[:240] if errors else "Railway API request failed"
+        raise HTTPException(502, message)
+    return payload.get("data") or {}
+
+
+@app.get("/auth/railway")
+async def railway_login(request: Request):
+    if not railway_config_ready():
+        raise HTTPException(503, "Set RAILWAY_CLIENT_ID and RAILWAY_CLIENT_SECRET in Railway Variables first.")
+    import secrets
+    state = secrets.token_urlsafe(32)
+    request.session["railway_oauth_state"] = state
+    params = {
+        "response_type": "code",
+        "client_id": RAILWAY_CLIENT_ID,
+        "redirect_uri": f"{APP_URL}/auth/railway/callback",
+        "scope": "openid email profile offline_access workspace:member",
+        "state": state,
+        "prompt": "consent",
+    }
+    return RedirectResponse(RAILWAY_AUTH_URL + "?" + urlencode(params))
+
+
+@app.get("/auth/railway/callback")
+async def railway_callback(request: Request, code: str = "", state: str = "", error: str = ""):
+    expected = request.session.pop("railway_oauth_state", None)
+    if error:
+        raise HTTPException(400, "Railway authorization was cancelled or denied.")
+    if not code or not expected or not state or not secrets_compare(state, expected):
+        raise HTTPException(400, "Invalid Railway OAuth state. Connect Railway again.")
+    if not railway_config_ready():
+        raise HTTPException(503, "Railway OAuth configuration is incomplete.")
+    redirect_uri = f"{APP_URL}/auth/railway/callback"
+    async with httpx.AsyncClient(timeout=20) as client:
+        response = await client.post(
+            RAILWAY_TOKEN_URL,
+            auth=(RAILWAY_CLIENT_ID, RAILWAY_CLIENT_SECRET),
+            data={"grant_type": "authorization_code", "code": code, "redirect_uri": redirect_uri},
+        )
+        if response.status_code != 200:
+            raise HTTPException(400, "Railway token exchange failed. Check OAuth credentials and callback URL.")
+        try:
+            token_data = response.json()
+        except ValueError:
+            raise HTTPException(502, "Railway returned an unreadable token response.")
+        if not token_data.get("access_token") or not token_data.get("refresh_token"):
+            raise HTTPException(502, "Railway did not return both access and refresh tokens. Reconnect with offline access.")
+        profile_response = await client.get(
+            RAILWAY_ME_URL, headers={"Authorization": f"Bearer {token_data['access_token']}"}
+        )
+        if profile_response.status_code != 200:
+            raise HTTPException(502, "Could not verify the Railway account.")
+        profile = profile_response.json()
+    railway_sub = str(profile.get("sub") or "")
+    if not railway_sub:
+        raise HTTPException(502, "Railway profile did not include an account identifier.")
+    save_railway_tokens(railway_sub, profile, token_data)
+    request.session["railway_user"] = {
+        "sub": railway_sub, "email": profile.get("email", ""),
+        "name": profile.get("name", ""), "picture": profile.get("picture", ""),
+    }
+    return RedirectResponse("/", status_code=303)
+
+
+@app.get("/api/railway/workspaces")
+async def railway_workspaces(request: Request):
+    user = request.session.get("railway_user")
+    if not user:
+        raise HTTPException(401, "Connect your Railway account first")
+    data = await railway_graphql(
+        str(user["sub"]),
+        "query { me { workspaces { id name } } }",
+    )
+    workspaces = (data.get("me") or {}).get("workspaces") or []
+    return {"workspaces": workspaces, "count": len(workspaces)}
+
+
+@app.post("/auth/railway/disconnect")
+async def railway_logout(request: Request):
+    user = request.session.get("railway_user")
+    if user:
+        with sqlite3.connect(DB_PATH) as db:
+            db.execute("DELETE FROM railway_tokens WHERE railway_sub=?", (str(user["sub"]),))
+    request.session.pop("railway_user", None)
+    return RedirectResponse("/", status_code=303)
 
 
 @app.post("/auth/logout")
