@@ -15,7 +15,7 @@
     <p class="side-label">WORKSPACE</p>
     <a class="side-link selected" href="/">⌂ <span>Dashboard</span></a>
     <a class="side-link" href="#bots">▣ <span>Bot Manager</span></a>
-    <a class="side-link" href="#projects">🚀 <span>Deploy Bot</span></a>
+    <a class="side-link" href="#projects">🚀 <span>Projects</span></a>
     <a class="side-link" href="#logs">☷ <span>Live Logs</span></a>
     <a class="side-link" href="#terminal">›_ <span>Web Terminal</span><em>Later</em></a>
     <a class="side-link" href="#projects">▤ <span>Repositories</span></a>
@@ -70,8 +70,8 @@
         {% endif %}
       </section>
       <section class="glass-card activity-card" id="logs">
-        <div class="section-heading"><div><span class="section-icon">⌁</span><div><h3>Live activity</h3><p>Deployment and runtime event stream.</p></div></div><span class="soft-tag muted-tag">NOT CONNECTED</span></div>
-        <div class="terminal-preview"><div class="terminal-top"><span></span><span></span><span></span><b>SMART HOST · ACTIVITY</b></div><p><i>INFO</i> Dashboard initialized <strong>✓</strong></p><p><i>INFO</i> GitHub integration available</p><p id="worker-activity"><i>WAIT</i> Checking SMART-WORKER connection…</p><p><i>WAIT</i> Live logs will appear here</p></div>
+        <div class="section-heading"><div><span class="section-icon">⌁</span><div><h3>Live activity</h3><p>Deployment and runtime event stream.</p></div></div><span class="soft-tag muted-tag" id="activity-status">CHECKING</span></div>
+        <div class="terminal-preview"><div class="terminal-top"><span></span><span></span><span></span><b>SMART HOST · ACTIVITY</b></div><p><i>INFO</i> Dashboard initialized <strong>✓</strong></p><p><i>INFO</i> GitHub integration available</p><p id="worker-activity"><i>WAIT</i> Checking SMART-WORKER connection…</p><p id="railway-activity"><i>WAIT</i> Checking Railway API connection…</p><p><i>WAIT</i> Runtime logs are unavailable until a bot runner is installed.</p></div>
       </section>
       <section class="glass-card premium-card" id="premium">
         <div class="section-heading"><div><span class="section-icon">♛</span><div><h3>Premium workspace</h3><p>Tools planned for the SMART HOST experience.</p></div></div><span class="soft-tag">FEATURES</span></div>
@@ -161,30 +161,36 @@ async function checkWorker() {
     if (response.status === 401) {
       engine.textContent = "Connect GitHub";
       detail.textContent = "Sign in to check worker";
-      activity.innerHTML = "<i>WAIT</i> Connect GitHub to check worker status";
+      activity.textContent = "Connect GitHub to check worker status";
       return;
     }
     if (data.connected) {
       engine.textContent = "Connected";
       detail.textContent = "Worker handshake successful";
-      activity.innerHTML = "<i>OK</i> SMART-WORKER connection verified";
+      activity.textContent = "SMART-WORKER handshake successful; isolated bot execution is not installed.";
+      const status = document.getElementById("activity-status");
+      if (status) status.textContent = "WORKER CONNECTED";
       const botDetail = document.getElementById("bot-detail");
       if (botDetail) botDetail.textContent = "Execution engine not installed";
     } else {
       engine.textContent = "Not connected";
       detail.textContent = data.message || "Worker connection unavailable";
       activity.textContent = data.message || "Worker connection unavailable";
+      const status = document.getElementById("activity-status");
+      if (status) status.textContent = "WORKER OFFLINE";
     }
   } catch (error) {
     engine.textContent = "Unavailable";
     detail.textContent = "Could not check worker";
     activity.textContent = "Worker status check failed";
+    const status = document.getElementById("activity-status");
+    if (status) status.textContent = "STATUS ERROR";
   }
 }
 checkWorker();
 
 async function checkRailwayApiToken() {
-  const activity = document.getElementById("worker-activity");
+  const activity = document.getElementById("railway-activity");
   if (!activity) return;
   try {
     const response = await fetch("/api/railway/token-status", {headers: {"Accept": "application/json"}});
