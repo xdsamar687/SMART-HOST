@@ -183,6 +183,23 @@ async function checkWorker() {
 }
 checkWorker();
 
+async function checkRailwayApiToken() {
+  const activity = document.getElementById("worker-activity");
+  if (!activity) return;
+  try {
+    const response = await fetch("/api/railway/token-status", {headers: {"Accept": "application/json"}});
+    const data = await response.json();
+    if (response.ok && data.connected) {
+      activity.textContent = "Railway API token verified · " + data.project_count + " project(s) accessible";
+    } else if (response.status !== 401) {
+      activity.textContent = data.detail || "Railway API token is not ready";
+    }
+  } catch (error) {
+    activity.textContent = "Could not verify Railway API token";
+  }
+}
+checkRailwayApiToken();
+
 if (railwayList) loadRailwayWorkspaces();
 </script>
 </body>
