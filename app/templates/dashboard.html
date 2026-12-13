@@ -36,8 +36,8 @@
     </section>
     <section class="metric-grid">
       <article class="metric-card violet"><span class="metric-icon">⌘</span><div><small>GITHUB REPOSITORIES</small><b id="repo-count">—</b><em>Available to connect</em></div></article>
-      <article class="metric-card green"><span class="metric-icon">◉</span><div><small>DEPLOYMENT ENGINE</small><b>Not active</b><em>Worker setup required</em></div></article>
-      <article class="metric-card blue"><span class="metric-icon">♧</span><div><small>RUNNING BOTS</small><b>—</b><em>Runtime not connected</em></div></article>
+      <article class="metric-card green"><span class="metric-icon">◉</span><div><small>DEPLOYMENT ENGINE</small><b id="engine-status">Checking…</b><em id="engine-detail">Checking worker connection</em></div></article>
+      <article class="metric-card blue"><span class="metric-icon">♧</span><div><small>RUNNING BOTS</small><b id="bot-count">0</b><em id="bot-detail">No bots deployed</em></div></article>
       <article class="metric-card orange"><span class="metric-icon">◷</span><div><small>LIVE MONITORING</small><b>Coming soon</b><em>Metrics not connected</em></div></article>
     </section>
     <div class="content-grid">
@@ -50,7 +50,7 @@
         {% else %}
         <div class="connect-empty"><span class="empty-icon">⌘</span><b>Connect your GitHub account</b><p>Browse your repositories and add projects to your workspace.</p>{% if github_configured %}<a class="gradient-btn" href="/auth/github">Connect GitHub ↗</a>{% else %}<button disabled>GitHub setup required</button><small>Owner: configure GitHub OAuth variables in Railway.</small>{% endif %}</div>
         {% endif %}
-        <div class="safe-note">🔒 Deploy controls stay disabled until secure isolated workers are configured.</div>
+        <div class="safe-note">🔒 Worker connection is checked automatically. Bot deployment stays disabled until isolated execution is safely installed.</div>
       </section>
       <section class="glass-card bot-card" id="bots">
         <div class="section-heading"><div><span class="section-icon">🤖</span><div><h3>Bot manager</h3><p>Your bot workspace overview.</p></div></div><span class="soft-tag">PREVIEW</span></div>
@@ -71,7 +71,7 @@
       </section>
       <section class="glass-card activity-card" id="logs">
         <div class="section-heading"><div><span class="section-icon">⌁</span><div><h3>Live activity</h3><p>Deployment and runtime event stream.</p></div></div><span class="soft-tag muted-tag">NOT CONNECTED</span></div>
-        <div class="terminal-preview"><div class="terminal-top"><span></span><span></span><span></span><b>SMART HOST · ACTIVITY</b></div><p><i>INFO</i> Dashboard initialized <strong>✓</strong></p><p><i>INFO</i> GitHub integration available</p><p><i>WAIT</i> Runtime worker not connected</p><p><i>WAIT</i> Live logs will appear here</p></div>
+        <div class="terminal-preview"><div class="terminal-top"><span></span><span></span><span></span><b>SMART HOST · ACTIVITY</b></div><p><i>INFO</i> Dashboard initialized <strong>✓</strong></p><p><i>INFO</i> GitHub integration available</p><p id="worker-activity"><i>WAIT</i> Checking SMART-WORKER connection…</p><p><i>WAIT</i> Live logs will appear here</p></div>
       </section>
       <section class="glass-card premium-card" id="premium">
         <div class="section-heading"><div><span class="section-icon">♛</span><div><h3>Premium workspace</h3><p>Tools planned for the SMART HOST experience.</p></div></div><span class="soft-tag">FEATURES</span></div>
@@ -150,6 +150,39 @@ async function loadRailwayWorkspaces() {
   } catch (error) { railwayStatus.textContent = error.message; }
 }
 document.getElementById("refresh-railway")?.addEventListener("click", loadRailwayWorkspaces);
+async function checkWorker() {
+  const engine = document.getElementById("engine-status");
+  const detail = document.getElementById("engine-detail");
+  const activity = document.getElementById("worker-activity");
+  if (!engine) return;
+  try {
+    const response = await fetch("/api/worker/status", {headers: {"Accept": "application/json"}});
+    const data = await response.json();
+    if (response.status === 401) {
+      engine.textContent = "Connect GitHub";
+      detail.textContent = "Sign in to check worker";
+      activity.innerHTML = "<i>WAIT</i> Connect GitHub to check worker status";
+      return;
+    }
+    if (data.connected) {
+      engine.textContent = "Connected";
+      detail.textContent = "Worker handshake successful";
+      activity.innerHTML = "<i>OK</i> SMART-WORKER connection verified";
+      const botDetail = document.getElementById("bot-detail");
+      if (botDetail) botDetail.textContent = "Execution engine not installed";
+    } else {
+      engine.textContent = "Not connected";
+      detail.textContent = data.message || "Worker connection unavailable";
+      activity.textContent = data.message || "Worker connection unavailable";
+    }
+  } catch (error) {
+    engine.textContent = "Unavailable";
+    detail.textContent = "Could not check worker";
+    activity.textContent = "Worker status check failed";
+  }
+}
+checkWorker();
+
 if (railwayList) loadRailwayWorkspaces();
 </script>
 </body>
