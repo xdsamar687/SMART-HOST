@@ -36,7 +36,9 @@ templates = Jinja2Templates(directory=BASE_DIR / "templates")
 
 
 def init_db():
-    with sqlite3.connect(DB_PATH) as db:
+    # Ensure the configured database directory exists (for example, /data on a Railway Volume).
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(DB_PATH, timeout=20) as db:
         db.execute("""CREATE TABLE IF NOT EXISTS github_tokens (
             github_id INTEGER PRIMARY KEY,
             login TEXT NOT NULL,
@@ -99,6 +101,7 @@ async def health():
         "version": app.version,
         "github_oauth_configured": github_config_ready(),
         "railway_oauth_configured": railway_config_ready(),
+        "database_persistent_path_configured": str(DB_PATH) != "/tmp/smart_host.sqlite3",
     }
 
 
@@ -236,17 +239,28 @@ async def list_repositories(request: Request):
     if not user:
         raise HTTPException(401, "Connect GitHub first")
     token = load_token(int(user["id"]))
+    repos = []
     async with httpx.AsyncClient(timeout=20) as client:
-        response = await client.get(
-            "https://api.github.com/user/repos",
-            headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
-            params={"sort": "updated", "per_page": 100, "affiliation": "owner,collaborator,organization_member"},
-        )
-    if response.status_code == 401:
-        raise HTTPException(401, "GitHub authorization expired; reconnect GitHub")
-    if response.status_code != 200:
-        raise HTTPException(502, "GitHub repository list is temporarily unavailable")
-    repos = [
+        for page in range(1, 6):
+            response = await client.get(
+                "https://api.github.com/user/repos",
+                headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
+                params={
+                    "sort": "updated",
+                    "per_page": 100,
+                    "page": page,
+                    "affiliation": "owner,collaborator,organization_member",
+                },
+            )
+            if response.status_code == 401:
+                raise HTTPException(401, "GitHub authorization expired; reconnect GitHub")
+            if response.status_code != 200:
+                raise HTTPException(502, "GitHub repository list is temporarily unavailable")
+            page_repos = response.json()
+            repos.extend(page_repos)
+            if len(page_repos) < 100:
+                break
+    result = [
         {
             "id": repo["id"],
             "full_name": repo["full_name"],
@@ -257,9 +271,9 @@ async def list_repositories(request: Request):
             "language": repo.get("language") or "Unknown",
             "updated_at": repo["updated_at"],
         }
-        for repo in response.json()
+        for repo in repos
     ]
-    return {"repositories": repos, "count": len(repos)}
+    return {"repositories": result, "count": len(result)}
 
 
 @app.get("/api/projects")
