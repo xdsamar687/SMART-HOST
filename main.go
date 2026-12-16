@@ -112,7 +112,26 @@ func main() {
 			continue
 		}
 		msg := update.Message
-		if msg.IsCommand() {
+
+		if msg.Contact != nil {
+			if msg.Chat.Type != "private" {
+				_, _ = bot.Send(tgbotapi.NewMessage(msg.Chat.ID, "🔒 Please share contacts only in a private chat with this bot."))
+				continue
+			}
+			if msg.Contact.UserID == 0 || msg.Contact.UserID != msg.From.ID {
+				_, _ = bot.Send(tgbotapi.NewMessage(msg.Chat.ID, "❌ Please share your own contact using the button. Other people’s contacts cannot be verified."))
+				continue
+			}
+			phone := strings.TrimSpace(msg.Contact.PhoneNumber)
+			if phone == "" {
+				_, _ = bot.Send(tgbotapi.NewMessage(msg.Chat.ID, "❌ Telegram did not provide a phone number. Please try again."))
+				continue
+			}
+			reply := tgbotapi.NewMessage(msg.Chat.ID, "✅ Telegram contact ownership check passed.\\n📱 Shared number: "+phone+"\\n\\nThis confirms only that you voluntarily shared your own Telegram contact; it does not identify another person.")
+			reply.ReplyMarkup = tgbotapi.NewRemoveKeyboard(true)
+			_, _ = bot.Send(reply)
+			continue
+		}		if msg.IsCommand() {
 			switch msg.Command() {
 			case "start":
 				reply := tgbotapi.NewMessage(msg.Chat.ID, helpText+"\n\n👑 Owner: @"+ownerUsername)
@@ -124,7 +143,15 @@ func main() {
 				reply.ReplyToMessageID = msg.MessageID
 				reply.ReplyMarkup = startKeyboard()
 				_, _ = bot.Send(reply)
-			case "verify":\n\t\t\treply := tgbotapi.NewMessage(msg.Chat.ID, "To verify your own number, tap the button below and share your Telegram contact. The bot will not accept someone else’s forwarded contact.")\n\t\t\treply.ReplyMarkup = contactRequestKeyboard()\n\t\t\t_, _ = bot.Send(reply)\n\t\t\tcase "id":
+			case "verify":
+				if msg.Chat.Type != "private" {
+					_, _ = bot.Send(tgbotapi.NewMessage(msg.Chat.ID, "🔒 For privacy, open this bot in a private chat and send /verify there."))
+					continue
+				}
+				reply := tgbotapi.NewMessage(msg.Chat.ID, "To verify your own number, tap the button below and share your Telegram contact. The bot will not accept someone else’s forwarded contact.")
+				reply.ReplyMarkup = contactRequestKeyboard()
+				_, _ = bot.Send(reply)
+			case "id":
 				reply := tgbotapi.NewMessage(msg.Chat.ID, fmt.Sprintf("🆔 Your Telegram ID: %d", msg.From.ID))
 				reply.ReplyToMessageID = msg.MessageID
 				_, _ = bot.Send(reply)
