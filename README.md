@@ -1,53 +1,20 @@
-# SMART NUMBER INTELLIGENCE
+# SMART PHONE INTELLIGENCE
 
-Telegram bot + FastAPI service powered by the Numint phone-number intelligence engine.
+Telegram phone-number metadata bot powered by the open-source PhoneInfoga number parser.
 
-## Features
-- Multi-provider number metadata lookup (optional provider API keys)
-- Built-in offline parsing and validation
-- Country, region, carrier and line-type information
-- Spam/fraud risk signals when a configured provider supplies them
-- Provider-by-provider result attribution
-- Telegram bot: /start, /help, /number
-- FastAPI endpoints: /api/lookup and /api/v1/number
-- Health endpoint: /health
-- Optional API key protection with X-API-Key
+## Railway
+Set the environment variable:
+- `BOT_TOKEN`: Telegram bot token from BotFather
 
-## Railway deployment
+Railway automatically provides `PORT`. The service exposes `/health`.
 
-Deploy this repository using its Dockerfile. Set these variables in Railway:
+## Telegram
+- `/start` or `/help`
+- `/number +919876543210`
+- Or send a number with its country code.
 
-Required for Telegram:
-- BOT_TOKEN = your Telegram bot token
+## Scope and privacy
+This integration uses PhoneInfoga's number parsing/validation library only. It reports numbering-plan metadata and formatting. It does not run OSINT footprint scanners, identify private subscribers, access Aadhaar or leaked databases, or provide live/exact location. Carrier information may be unavailable depending on the numbering metadata.
 
-Recommended:
-- OWNER_USERNAME = SMART_OPll
-- SUPPORT_GROUP = https://t.me/SMART_MUSIC_SUPPORT
-- CHANNEL = https://t.me/GIRLS_BOYS_DP_STYLISH
-
-Optional:
-- API_KEY = protects lookup endpoints; clients must send X-API-Key
-- NUMVERIFY_API_KEY
-- VERIPHONE_API_KEY
-- ABSTRACTAPI_API_KEY
-- NUMLOOKUPAPI_API_KEY
-- IPQS_API_KEY
-- TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN (only if using the Twilio provider)
-
-The bot works with built-in offline parsing even when no provider keys are configured. Add provider keys only in Railway Variables; never commit secrets.
-
-## API
-
-GET /api/lookup?number=+919876543210
-GET /api/lookup?number=9876543210&region=IN
-
-If API_KEY is set, include header:
-X-API-Key: YOUR_API_KEY
-
-## Privacy and limitations
-
-This service reports public numbering-plan/provider metadata. It does not provide private subscriber identity, home address, OTP messages, or live location. Account-presence checks and active third-party account probing are not enabled in this Telegram/API integration. Only check numbers you are authorized to process.
-
-## Upstream
-
-The lookup engine is based on [Numint](https://github.com/whoamitang/numint), licensed under MIT. Its license and attribution are retained with the upstream package.
+## Credits and license
+PhoneInfoga: https://github.com/sundowndev/phoneinfoga (GPL-3.0). This project imports its number package; see upstream license and notices.
