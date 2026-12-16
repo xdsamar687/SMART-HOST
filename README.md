@@ -29,8 +29,8 @@ Optional:
 - API_KEY = protects lookup endpoints; clients must send X-API-Key
 - NUMVERIFY_API_KEY
 - VERIPHONE_API_KEY
-- ABSTRACT_API_KEY
-- NUMLOOKUP_API_KEY
+- ABSTRACTAPI_API_KEY
+- NUMLOOKUPAPI_API_KEY
 - IPQS_API_KEY
 - TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN (only if using the Twilio provider)
 
