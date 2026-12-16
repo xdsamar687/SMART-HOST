@@ -127,11 +127,12 @@ func main() {
 				_, _ = bot.Send(tgbotapi.NewMessage(msg.Chat.ID, "❌ Telegram did not provide a phone number. Please try again."))
 				continue
 			}
-			reply := tgbotapi.NewMessage(msg.Chat.ID, "✅ Telegram contact ownership check passed.\\n📱 Shared number: "+phone+"\\n\\nThis confirms only that you voluntarily shared your own Telegram contact; it does not identify another person.")
+			reply := tgbotapi.NewMessage(msg.Chat.ID, "✅ Telegram contact ownership check passed.\n📱 Shared number: "+phone+"\n\nThis confirms only that you voluntarily shared your own Telegram contact; it does not identify another person.")
 			reply.ReplyMarkup = tgbotapi.NewRemoveKeyboard(true)
 			_, _ = bot.Send(reply)
 			continue
-		}		if msg.IsCommand() {
+		}
+		if msg.IsCommand() {
 			switch msg.Command() {
 			case "start":
 				reply := tgbotapi.NewMessage(msg.Chat.ID, helpText+"\n\n👑 Owner: @"+ownerUsername)
