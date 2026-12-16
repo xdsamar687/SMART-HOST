@@ -12,6 +12,10 @@ app = FastAPI(title="SMART NUMBER INFO API", version="1.1.0",
               description="Phone-number format and numbering-plan metadata lookup.")
 API_KEY = os.getenv("API_KEY", "").strip()
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+OWNER_ID = os.getenv("OWNER_ID", "9256807263").strip()
+OWNER_USERNAME = os.getenv("OWNER_USERNAME", "SMART_OPll").strip().lstrip("@")
+SUPPORT_GROUP = os.getenv("SUPPORT_GROUP", "https://t.me/SMART_MUSIC_SUPPORT").strip()
+CHANNEL = os.getenv("CHANNEL", "https://t.me/GIRLS_BOYS_DP_STYLISH").strip()
 
 
 def protect(x_api_key: str | None):
@@ -54,16 +58,32 @@ async def start_telegram():
         return None
     from telegram import Update
     from telegram.ext import Application, CommandHandler, ContextTypes
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
     bot = Application.builder().token(BOT_TOKEN).build()
 
     async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("👑 OWNER", url=f"https://t.me/{OWNER_USERNAME}")],
+            [InlineKeyboardButton("💬 SUPPORT GROUP", url=SUPPORT_GROUP),
+             InlineKeyboardButton("📢 CHANNEL", url=CHANNEL)],
+        ])
         await update.effective_message.reply_text(
-            "✨ SMART NUMBER INFO BOT\n\n"
-            "Number details ke liye:\n/number +919876543210\n"
-            "India local number: /number 9876543210\n\n"
-            "/help - Help\n"
-            "Note: Private identity, address, OTP ya live location nahi milti."
+            "✨ SMART NUMBER INFO BOT\\n\\n"
+            "Number details ke liye:\\n/number +919876543210\\n"
+            "India local number: /number 9876543210\\n\\n"
+            "/help - Help\\n"
+            "Note: Private identity, address, OTP ya live location nahi milti.",
+            reply_markup=keyboard
+        )
+
+    async def owner_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+        user = update.effective_user
+        if not user or str(user.id) != OWNER_ID:
+            await update.effective_message.reply_text("⛔ Owner only command.")
+            return
+        await update.effective_message.reply_text(
+            f"👑 SMART HOST OWNER\\nID: {OWNER_ID}\\nUsername: @{OWNER_USERNAME}"
         )
 
     async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -112,6 +132,7 @@ async def start_telegram():
 
     bot.add_handler(CommandHandler("start", start))
     bot.add_handler(CommandHandler("help", help_cmd))
+    bot.add_handler(CommandHandler("owner", owner_cmd))
     bot.add_handler(CommandHandler("number", number_cmd))
     await bot.initialize()
     await bot.start()
@@ -143,7 +164,10 @@ async def home():
 @app.get("/health")
 async def health():
     return {"status":"ok","service":"SMART NUMBER INFO API","version":app.version,
-            "telegram_bot_configured":bool(BOT_TOKEN)}
+            "telegram_bot_configured":bool(BOT_TOKEN),
+            "owner_configured":bool(OWNER_ID),
+            "support_group_configured":bool(SUPPORT_GROUP),
+            "channel_configured":bool(CHANNEL)}
 
 
 @app.get("/api/lookup")
