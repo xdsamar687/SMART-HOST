@@ -170,7 +170,7 @@ async def start_telegram():
             "✦ <b>NUMBER REPORT</b> ✦\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
             f"📱 <b>Number:</b> <code>{val(d['international_format'])}</code>\n"
-            f"👤 <b>Public caller name:</b> {val(caller_name)}\\n"
+            f"👤 <b>Public caller name:</b> {val(caller_name)}\n"
             f"🌍 <b>Country:</b> {val(d['country'])}\n"
             f"☎️ <b>Calling code:</b> +{d['country_code']}\n"
             f"📍 <b>Region:</b> {val(d['region_code'])}\n"
