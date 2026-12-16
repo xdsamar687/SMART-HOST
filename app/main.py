@@ -69,10 +69,10 @@ async def start_telegram():
              InlineKeyboardButton("📢 CHANNEL", url=CHANNEL)],
         ])
         await update.effective_message.reply_text(
-            "✨ SMART NUMBER INFO BOT\\n\\n"
-            "Number details ke liye:\\n/number +919876543210\\n"
-            "India local number: /number 9876543210\\n\\n"
-            "/help - Help\\n"
+            "✨ SMART NUMBER INFO BOT\n\n"
+            "Number details ke liye:\n/number +919876543210\n"
+            "India local number: /number 9876543210\n\n"
+            "/help - Help\n"
             "Note: Private identity, address, OTP ya live location nahi milti.",
             reply_markup=keyboard
         )
@@ -83,7 +83,7 @@ async def start_telegram():
             await update.effective_message.reply_text("⛔ Owner only command.")
             return
         await update.effective_message.reply_text(
-            f"👑 SMART HOST OWNER\\nID: {OWNER_ID}\\nUsername: @{OWNER_USERNAME}"
+            f"👑 SMART HOST OWNER\nID: {OWNER_ID}\nUsername: @{OWNER_USERNAME}"
         )
 
     async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
