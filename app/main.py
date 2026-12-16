@@ -21,12 +21,29 @@ OWNER_ID = os.getenv("OWNER_ID", "9256807263").strip()
 OWNER_USERNAME = os.getenv("OWNER_USERNAME", "SMART_OPll").strip().lstrip("@")
 SUPPORT_GROUP = os.getenv("SUPPORT_GROUP", "https://t.me/SMART_MUSIC_SUPPORT").strip()
 CHANNEL = os.getenv("CHANNEL", "https://t.me/GIRLS_BOYS_DP_STYLISH").strip()
+NUMBER_LOOKUP_API_KEY = os.getenv("NUMBER_LOOKUP_API_KEY", "").strip()
 
 
 def protect(x_api_key: str | None):
     if API_KEY and (not x_api_key or not secrets.compare_digest(x_api_key, API_KEY)):
         raise HTTPException(status_code=401, detail="Valid X-API-Key header required")
 
+
+def lookup_public_caller_name(e164: str):
+    if not NUMBER_LOOKUP_API_KEY:
+        return None
+    url = "https://numbers.online/api/v1/lookup/" + quote(e164, safe="")
+    req = urllib.request.Request(url, headers={"X-API-Key": NUMBER_LOOKUP_API_KEY, "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        data = payload.get("data", payload) if isinstance(payload, dict) else {}
+        name = data.get("cnam") if isinstance(data, dict) else None
+        if isinstance(name, dict):
+            name = name.get("name") or name.get("display_name") or name.get("value")
+        return str(name).strip()[:120] if name else None
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+        return None
 
 def lookup_number(number: str, region: str | None = None):
     value = number.strip()
