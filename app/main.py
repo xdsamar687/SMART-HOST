@@ -44,6 +44,7 @@ def lookup_number(number: str, region: str | None = None):
         "region_code": phonenumbers.region_code_for_number(parsed),
         "country": geocoder.country_name_for_number(parsed, "en") or None,
         "location_description": geocoder.description_for_number(parsed, "en") or None,
+        "area_region": geocoder.description_for_number(parsed, "en") or None,
         "carrier": carrier.name_for_number(parsed, "en") or None,
         "number_type": names.get(kind, "UNKNOWN"),
         "possible": phonenumbers.is_possible_number(parsed),
@@ -148,7 +149,7 @@ async def start_telegram():
             f"🌍 <b>Country:</b> {val(d['country'])}\n"
             f"☎️ <b>Calling code:</b> +{d['country_code']}\n"
             f"📍 <b>Region:</b> {val(d['region_code'])}\n"
-            f"🗺️ <b>Location metadata:</b> {val(d['location_description'])}\n"
+            f"🗺️ <b>Area / Region:</b> {val(d['area_region'])}\n"
             f"📡 <b>Carrier metadata:</b> {val(d['carrier'])}\n"
             f"📋 <b>Type:</b> {val(d['number_type'])}\n"
             f"❔ <b>Possible:</b> {'✅ Yes' if d['possible'] else '❌ No'}\n"
