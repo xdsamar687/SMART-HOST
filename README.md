@@ -1,53 +1,32 @@
-# SMART HOST
+# SMART NUMBER INFO API
 
-Premium-light FastAPI control panel for a Python and Node.js bot-hosting platform.
+A lightweight FastAPI service for phone-number formatting and numbering-plan metadata.
 
-## Current implemented features
-- Responsive dashboard and SMART branding.
-- GitHub OAuth authorization with one-time state validation.
-- Encrypted GitHub access-token storage using Fernet.
-- Authenticated repository listing (up to 100 recently updated repositories).
-- Authenticated project selection: verifies repository access with GitHub and stores selected projects in SQLite.
-- Disconnect/revoke locally stored GitHub token.
-- Railway OAuth connection for each user's own Railway account, with CSRF state validation and encrypted access/refresh-token storage.
-- Automatic Railway access-token refresh and listing of the workspaces explicitly shared by the user.
-- Health endpoint reports whether OAuth configuration is present.
+## Features
+- E.164, international and national formatting
+- Country calling code and region code
+- Country and general location description from numbering metadata
+- Original carrier metadata where available
+- Number type, possible/valid checks and timezone metadata
+- Interactive web lookup page at `/`
+- Swagger API documentation at `/docs`
+- Optional API-key protection
 
-## Railway configuration
+## API
 
-Create a GitHub OAuth App at https://github.com/settings/developers. Set its callback URL exactly to:
+`GET /api/lookup?number=+919876543210`
 
-`https://smart-host-production.up.railway.app/auth/github/callback`
+Alias: `GET /api/v1/number?number=+919876543210`
 
-Add a Railway Volume mounted at `/data`, then set `SMART_HOST_DB=/data/smart_host.sqlite3` so encrypted account tokens survive restarts and redeploys. The app creates the database directory if it does not already exist. Without this setting, it falls back to temporary `/tmp` storage and account connections can be lost after a restart. Add these Railway service variables (never commit real values):
+Optional national-format parsing: `GET /api/lookup?number=9876543210&region=IN`
 
-- `APP_URL=https://smart-host-production.up.railway.app`
-- `APP_SECRET_KEY`: long random secret (32+ random bytes). Generate with `python -c "import secrets; print(secrets.token_urlsafe(48))"`.
-- `GITHUB_CLIENT_ID`: OAuth App client ID.
-- `GITHUB_CLIENT_SECRET`: OAuth App client secret.
-- `TOKEN_ENCRYPTION_KEY`: Fernet key generated with Python:
-  ```bash
-  python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-  ```
-- `COOKIE_SECURE=true`
-- `RAILWAY_CLIENT_ID`: Client ID from your Railway OAuth App.
-- `RAILWAY_CLIENT_SECRET`: Client Secret from your Railway OAuth App.
+Example response fields: `international_format`, `national_format`, `e164`, `country_code`, `region_code`, `country`, `location_description`, `carrier`, `number_type`, `possible`, `valid`, `time_zones`.
 
-Redeploy after setting variables. OAuth callback URL must match exactly. The GitHub OAuth scope is `read:user repo`, which grants access to repositories the authorizing account can access.
+## Railway deployment
+- Deploy this repository as a Python service.
+- Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- Optional variable: `API_KEY`. If set, send it in the `X-API-Key` request header. If unset, endpoints are public.
+- Health check path: `/health`
 
-Create a Railway OAuth App in your Railway workspace settings → Developer → New OAuth App. Set this exact callback URL:
-
-`https://smart-host-production.up.railway.app/auth/railway/callback`
-
-SMART HOST requests `openid email profile offline_access workspace:member`. Each user authorizes their own Railway account and chooses the workspace(s) to share. Their Railway usage is billed to their own Railway account. Do not ask users to paste Railway API tokens into SMART HOST.
-
-## Local development
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
-
-## Important production limitations
-**Railway account linking is not yet deployment.** This version connects each user's Railway account, refreshes tokens, and lists authorized workspaces. It does not yet create Railway projects/services, trigger deployments, manage bot processes, or stream logs. Before enabling public deployments, build a separate worker service with rootless isolated containers, strict CPU/RAM/PID/disk/time limits, network egress policy, job queue, persistent database, per-user authentication/quotas, encrypted environment secrets, audit logs, abuse reporting, and an operator kill switch. Never expose the web process or Docker socket as an arbitrary-code runner.
+## Important limitations
+This is a numbering-plan metadata lookup, not a telecom subscriber database. It cannot reveal the private owner's name, personal address, OTP messages, or exact/live location. Carrier and location descriptions may be unavailable or outdated, and number portability can make original-carrier metadata differ from the current carrier. Only use phone numbers you are authorized to check.
