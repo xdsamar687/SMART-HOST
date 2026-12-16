@@ -20,9 +20,9 @@ const (
 	ownerURL       = "https://t.me/SMART_OPll"
 )
 
-const helpText = "✦ SMART PHONE INTELLIGENCE ✦\n\nSend a phone number with country code, e.g. +919876543210\n\nCommands:\n/number +919876543210\n/id - Show your Telegram ID\n/help\n\nThis bot reports public numbering metadata only. It cannot identify a private owner, reveal Aadhaar records, or track live location."
+const helpText = "✦ SMART PHONE INTELLIGENCE ✦\n\nSend a phone number with country code, e.g. +919876543210\n\nCommands:\n/number +919876543210 - Public numbering details\n/verify - Verify your own number by sharing your Telegram contact\n/id - Show your Telegram ID\n/help\n\nVerification only confirms a contact you voluntarily share from your own Telegram account. Number reports contain public numbering metadata, not private subscriber identity or live location."
 
-func startKeyboard() tgbotapi.InlineKeyboardMarkup {
+func contactRequestKeyboard() tgbotapi.ReplyKeyboardMarkup {\n\tbutton := tgbotapi.KeyboardButton{Text: "📱 Share my own phone number", RequestContact: true}\n\treturn tgbotapi.NewReplyKeyboard(tgbotapi.NewKeyboardButtonRow(button))\n}\n\nfunc startKeyboard() tgbotapi.InlineKeyboardMarkup {
 	return tgbotapi.NewInlineKeyboardMarkup(
 		tgbotapi.NewInlineKeyboardRow(
 			tgbotapi.NewInlineKeyboardButtonURL("💬 Support Group", supportURL),
@@ -119,7 +119,7 @@ func main() {
 				reply.ReplyToMessageID = msg.MessageID
 				reply.ReplyMarkup = startKeyboard()
 				_, _ = bot.Send(reply)
-			case "id":
+			case "verify":\n\t\t\treply := tgbotapi.NewMessage(msg.Chat.ID, "To verify your own number, tap the button below and share your Telegram contact. The bot will not accept someone else’s forwarded contact.")\n\t\t\treply.ReplyMarkup = contactRequestKeyboard()\n\t\t\t_, _ = bot.Send(reply)\n\t\t\tcase "id":
 				reply := tgbotapi.NewMessage(msg.Chat.ID, fmt.Sprintf("🆔 Your Telegram ID: %d", msg.From.ID))
 				reply.ReplyToMessageID = msg.MessageID
 				_, _ = bot.Send(reply)
