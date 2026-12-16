@@ -161,6 +161,8 @@ async def start_telegram():
             await update.effective_message.reply_text("❌ " + str(exc.detail))
             return
 
+        caller_name = await asyncio.to_thread(lookup_public_caller_name, d["e164"])
+
         def val(x):
             return str(x) if x not in (None, "", []) else "Not available"
 
@@ -168,6 +170,7 @@ async def start_telegram():
             "✦ <b>NUMBER REPORT</b> ✦\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
             f"📱 <b>Number:</b> <code>{val(d['international_format'])}</code>\n"
+            f"👤 <b>Public caller name:</b> {val(caller_name)}\\n"
             f"🌍 <b>Country:</b> {val(d['country'])}\n"
             f"☎️ <b>Calling code:</b> +{d['country_code']}\n"
             f"📍 <b>Region:</b> {val(d['region_code'])}\n"
