@@ -2,8 +2,8 @@ FROM golang:1.23-alpine AS builder
 RUN apk add --no-cache git
 WORKDIR /src
 COPY go.mod ./
-RUN go mod download
 COPY . .
+RUN go mod tidy
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/smart-host .
 
 FROM alpine:3.20
