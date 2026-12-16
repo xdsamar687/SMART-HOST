@@ -59,10 +59,23 @@ def report_text(profile):
         if item and item.value is not None:
             risk_parts.append(f"{label}: {item.value} ({item.source})")
 
+    source_names = set()
+    for group in (profile.carriers, profile.locations, profile.countries, profile.line_types, profile.validity):
+        for item in group:
+            source = getattr(item, "source", None)
+            if source:
+                source_names.add(str(source))
+    for item in (profile.risk.fraud_score, profile.risk.spam, profile.risk.voip, profile.risk.recent_abuse):
+        source = getattr(item, "source", None) if item else None
+        if source:
+            source_names.add(str(source))
+    source_text = ", ".join(sorted(source_names)) if source_names else "Built-in numbering metadata"
+
     return (
         "✦ <b>SMART NUMBER INTELLIGENCE</b> ✦\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         f"📱 <b>Number:</b> <code>{val(parsed.international)}</code>\n"
+        f"☎️ <b>National format:</b> {val(parsed.national)}\\n"
         f"🌍 <b>Country:</b> {val(countries or parsed.country_name)}\n"
         f"☎️ <b>Calling code:</b> +{parsed.country_code}\n"
         f"📍 <b>Region:</b> {val(parsed.country_iso)}\n"
@@ -73,6 +86,7 @@ def report_text(profile):
         f"🛡️ <b>Valid:</b> {'✅ Yes' if parsed.is_valid else '❌ No'}\n"
         f"🕒 <b>Time zone:</b> {val(', '.join(parsed.timezones))}\n"
         f"📊 <b>Provider validity:</b> {val(validity)}\n"
+        f"🔍 <b>Data sources:</b> {source_text}\\n"
         + (f"\n<b>Risk signals</b>\n" + "\n".join(risk_parts) if risk_parts else "")
         + "\n━━━━━━━━━━━━━━━━━━━━\n"
         "⚠️ <i>Carrier/location are provider metadata, not live tracking. "
