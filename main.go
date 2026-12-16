@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
+	"github.com/nyaruka/phonenumbers"
 	"github.com/sundowndev/phoneinfoga/v2/lib/number"
 )
 
