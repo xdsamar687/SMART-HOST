@@ -63,7 +63,15 @@ func lookup(raw string) string {
 	if carrier == "" {
 		carrier = "Provider data unavailable"
 	}
-	return fmt.Sprintf("✦ SMART PHONE INTELLIGENCE ✦\n━━━━━━━━━━━━━━━━━━━━\n📱 Number: %s\n🌍 Country: %s\n☎️ Calling code: +%d\n📞 National format: %s\n🌐 International format: +%s\n📡 Carrier metadata: %s\n🛡️ Valid: %t\n━━━━━━━━━━━━━━━━━━━━\nℹ️ Data is numbering-plan metadata, not subscriber identity or live location.", n.E164, n.Country, n.CountryCode, n.Local, n.International, carrier, n.Valid)
+
+	// Indian national display convention omits the trunk prefix "0"
+	// from the parser's national-format output.
+	national := n.Local
+	if n.CountryCode == 91 {
+		national = strings.TrimPrefix(national, "0")
+	}
+
+	return fmt.Sprintf("✦ SMART PHONE INTELLIGENCE ✦\n━━━━━━━━━━━━━━━━━━━━\n📱 Number: %s\n🌍 Country: %s\n☎️ Calling code: +%d\n📞 National format: %s\n🌐 International format: +%s\n📡 Carrier metadata: %s\n🛡️ Valid: %t\n━━━━━━━━━━━━━━━━━━━━\nℹ️ Data is numbering-plan metadata, not subscriber identity or live location.", n.E164, n.Country, n.CountryCode, national, n.International, carrier, n.Valid)
 }
 
 func main() {
