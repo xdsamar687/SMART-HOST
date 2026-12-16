@@ -1,27 +1,19 @@
 import os
 import secrets
-import asyncio
-import json
-import urllib.request
-import urllib.error
-from urllib.parse import quote
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Query, Header
+from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import HTMLResponse
-import phonenumbers
-from phonenumbers import carrier, geocoder, timezone
-from phonenumbers.phonenumberutil import NumberParseException, number_type
+from numint.core.engine import Engine
+from numint.core.parser import ParseError
 
-app = FastAPI(title="SMART NUMBER INFO API", version="1.1.0",
-              description="Phone-number format and numbering-plan metadata lookup.")
 API_KEY = os.getenv("API_KEY", "").strip()
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
-OWNER_ID = os.getenv("OWNER_ID", "9256807263").strip()
 OWNER_USERNAME = os.getenv("OWNER_USERNAME", "SMART_OPll").strip().lstrip("@")
 SUPPORT_GROUP = os.getenv("SUPPORT_GROUP", "https://t.me/SMART_MUSIC_SUPPORT").strip()
 CHANNEL = os.getenv("CHANNEL", "https://t.me/GIRLS_BOYS_DP_STYLISH").strip()
-NUMBER_LOOKUP_API_KEY = os.getenv("NUMBER_LOOKUP_API_KEY", "").strip()
+
+engine = Engine()
 
 
 def protect(x_api_key: str | None):
@@ -29,120 +21,102 @@ def protect(x_api_key: str | None):
         raise HTTPException(status_code=401, detail="Valid X-API-Key header required")
 
 
-def lookup_public_caller_name(e164: str):
-    if not NUMBER_LOOKUP_API_KEY:
-        return None
-    url = "https://numbers.online/api/v1/lookup/" + quote(e164, safe="")
-    req = urllib.request.Request(url, headers={"X-API-Key": NUMBER_LOOKUP_API_KEY, "Accept": "application/json"})
+async def scan_number(number: str, region: str | None = None):
     try:
-        with urllib.request.urlopen(req, timeout=5) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-        data = payload.get("data", payload) if isinstance(payload, dict) else {}
-        name = data.get("cnam") if isinstance(data, dict) else None
-        if isinstance(name, dict):
-            name = name.get("name") or name.get("display_name") or name.get("value")
-        return str(name).strip()[:120] if name else None
-    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
-        return None
+        return await engine.scan(
+            number,
+            default_region=region.upper() if region else None,
+            use_cache=True,
+            with_offline=True,
+            with_api=True,
+            with_footprint=False,
+            with_dorking=False,
+            with_presence=False,
+            with_sites=False,
+            with_ai=False,
+        )
+    except ParseError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-def lookup_number(number: str, region: str | None = None):
-    value = number.strip()
-    if not value or len(value) > 40:
-        raise HTTPException(status_code=400, detail="Enter a valid phone number.")
-    try:
-        parsed = phonenumbers.parse(value, region.upper() if region else None)
-    except NumberParseException as exc:
-        raise HTTPException(status_code=400, detail=f"Could not parse phone number: {exc}")
-    kind = number_type(parsed)
-    names = {0:"FIXED_LINE",1:"MOBILE",2:"FIXED_LINE_OR_MOBILE",3:"TOLL_FREE",
-             4:"PREMIUM_RATE",5:"SHARED_COST",6:"VOIP",7:"PERSONAL_NUMBER",
-             8:"PAGER",9:"UAN",10:"VOICEMAIL",27:"UNKNOWN"}
-    return {
-        "input": value,
-        "international_format": phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.INTERNATIONAL),
-        "national_format": phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.NATIONAL),
-        "e164": phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.E164),
-        "country_code": parsed.country_code,
-        "region_code": phonenumbers.region_code_for_number(parsed),
-        "country": geocoder.country_name_for_number(parsed, "en") or None,
-        "location_description": geocoder.description_for_number(parsed, "en") or None,
-        "area_region": geocoder.description_for_number(parsed, "en") or None,
-        "carrier": carrier.name_for_number(parsed, "en") or None,
-        "number_type": names.get(kind, "UNKNOWN"),
-        "possible": phonenumbers.is_possible_number(parsed),
-        "valid": phonenumbers.is_valid_number(parsed),
-        "time_zones": list(timezone.time_zones_for_number(parsed)),
-        "note": "Carrier/location are numbering-plan metadata, not live network data. No subscriber identity, private address, OTP or live location."
-    }
+
+def report_text(profile):
+    parsed = profile.input
+    def val(value):
+        return str(value) if value not in (None, "", []) else "Not available"
+
+    carriers = ", ".join(dict.fromkeys(str(x.value) for x in profile.carriers if x.value))
+    locations = ", ".join(dict.fromkeys(str(x.value) for x in profile.locations if x.value))
+    countries = ", ".join(dict.fromkeys(str(x.value) for x in profile.countries if x.value))
+    types = ", ".join(dict.fromkeys(str(x.value) for x in profile.line_types if x.value))
+    validity = ", ".join(dict.fromkeys(str(x.value) for x in profile.validity if x.value))
+    risk_parts = []
+    for label, item in (
+        ("Fraud score", profile.risk.fraud_score),
+        ("Spam", profile.risk.spam),
+        ("VoIP", profile.risk.voip),
+        ("Recent abuse", profile.risk.recent_abuse),
+    ):
+        if item and item.value is not None:
+            risk_parts.append(f"{label}: {item.value} ({item.source})")
+
+    return (
+        "✦ <b>SMART NUMBER INTELLIGENCE</b> ✦\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        f"📱 <b>Number:</b> <code>{val(parsed.international)}</code>\n"
+        f"🌍 <b>Country:</b> {val(countries or parsed.country_name)}\n"
+        f"☎️ <b>Calling code:</b> +{parsed.country_code}\n"
+        f"📍 <b>Region:</b> {val(parsed.country_iso)}\n"
+        f"🗺️ <b>Location metadata:</b> {val(locations or parsed.region)}\n"
+        f"📡 <b>Carrier:</b> {val(carriers or parsed.carrier)}\n"
+        f"📋 <b>Line type:</b> {val(types or parsed.number_type.value)}\n"
+        f"❔ <b>Possible:</b> {'✅ Yes' if parsed.is_possible else '❌ No'}\n"
+        f"🛡️ <b>Valid:</b> {'✅ Yes' if parsed.is_valid else '❌ No'}\n"
+        f"🕒 <b>Time zone:</b> {val(', '.join(parsed.timezones))}\n"
+        f"📊 <b>Provider validity:</b> {val(validity)}\n"
+        + (f"\n<b>Risk signals</b>\n" + "\n".join(risk_parts) if risk_parts else "")
+        + "\n━━━━━━━━━━━━━━━━━━━━\n"
+        "⚠️ <i>Carrier/location are provider metadata, not live tracking. "
+        "This bot does not reveal private identity, home address, OTP or live location.</i>"
+    )
 
 
 async def start_telegram():
     if not BOT_TOKEN:
         return None
-    from telegram import Update
-    from telegram.ext import Application, CommandHandler, ContextTypes
-    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
     from telegram.constants import ParseMode
-    from telegram import BotCommand
+    from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes
 
     bot = Application.builder().token(BOT_TOKEN).build()
-    HOME_KEYBOARD = InlineKeyboardMarkup([
+    home_keyboard = InlineKeyboardMarkup([
         [InlineKeyboardButton("👑 OWNER", url=f"https://t.me/{OWNER_USERNAME}")],
-        [InlineKeyboardButton("💬 SUPPORT GROUP", url=SUPPORT_GROUP),
-         InlineKeyboardButton("📢 OFFICIAL CHANNEL", url=CHANNEL)],
-        [InlineKeyboardButton("🔎 CHECK NUMBER", callback_data="number_help"),
-         InlineKeyboardButton("📚 HOW TO USE", callback_data="how_to_use")],
+        [InlineKeyboardButton("💬 SUPPORT", url=SUPPORT_GROUP),
+         InlineKeyboardButton("📢 CHANNEL", url=CHANNEL)],
+        [InlineKeyboardButton("🔎 CHECK NUMBER", callback_data="number_help")],
     ])
 
-    async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-        caption = (
-            "✦ <b>SMART NUMBER INFO</b> ✦\n"
-            "<i>Fast • Simple • Public</i>\n"
-            "━━━━━━━━━━━━━━━━━━━━\n\n"
-            "👋 <b>Welcome!</b>\n"
-            "Numbering-plan details check karne ke liye bot ka use karein.\n\n"
-            "⚡ <b>QUICK START</b>\n"
-            "<code>/number +919876543210</code>\n"
-            "<code>/number 9876543210</code>\n\n"
-            "🌐 Country • Code • Region • Carrier metadata\n"
-            "📱 Number type • Validity • Time zone\n\n"
+    async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+        await update.effective_message.reply_text(
+            "✦ <b>SMART NUMBER INTELLIGENCE</b> ✦\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
-            "🛡️ <b>Privacy:</b> Subscriber identity, private address, OTP ya live location provide nahi hoti."
-        )
-        await update.effective_message.reply_text(
-            caption, parse_mode=ParseMode.HTML, reply_markup=HOME_KEYBOARD
-        )
-
-    async def owner_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-        user = update.effective_user
-        if not user or str(user.id) != OWNER_ID:
-            await update.effective_message.reply_text("⛔ Owner only command.")
-            return
-        await update.effective_message.reply_text(
-            f"👑 SMART HOST OWNER\nID: {OWNER_ID}\nUsername: @{OWNER_USERNAME}"
+            "Public phone-number metadata lookup.\n\n"
+            "Use:\n<code>/number +919876543210</code>\n"
+            "or\n<code>/number 9876543210</code>\n\n"
+            "🌍 Country • Carrier • Line type\n"
+            "🛡️ Validity • Spam-risk signals • Provider results\n\n"
+            "⚠️ No private identity, address, OTP or live location.",
+            parse_mode=ParseMode.HTML, reply_markup=home_keyboard
         )
 
     async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text(
-            "📚 <b>SMART NUMBER INFO — HELP</b>\n"
-            "━━━━━━━━━━━━━━━━━━━━\n"
-            "🔎 <b>International:</b> <code>/number +919876543210</code>\n"
-            "🇮🇳 <b>India:</b> <code>/number 9876543210</code>\n\n"
-            "Results may include country, calling code, region, numbering-plan carrier metadata, number type, validity and time zones.\n\n"
-            "⚠️ Carrier/location are database estimates, not live network data. Private identity, address, OTP or live location are not available.",
-            parse_mode="HTML", reply_markup=HOME_KEYBOARD
+            "📚 <b>HOW TO USE</b>\n"
+            "<code>/number +919876543210</code>\n\n"
+            "International format is recommended. National format defaults to India. "
+            "Optional data-provider keys can be added in Railway Variables.",
+            parse_mode=ParseMode.HTML, reply_markup=home_keyboard
         )
-
-    async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
-        query = update.callback_query
-        await query.answer()
-        if query.data == "number_help":
-            await query.message.reply_text(
-                "🔎 <b>NUMBER LOOKUP</b>\nSend a command like:\n<code>/number +919876543210</code>",
-                parse_mode="HTML", reply_markup=HOME_KEYBOARD
-            )
-        elif query.data == "how_to_use":
-            await help_cmd(update, context)
 
     async def number_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not context.args:
@@ -155,65 +129,38 @@ async def start_telegram():
             raw = " ".join(context.args[:-1]).strip()
         elif not raw.startswith("+"):
             region = "IN"
+        msg = await update.effective_message.reply_text("🔎 Checking public number metadata…")
         try:
-            d = lookup_number(raw, region)
+            profile = await scan_number(raw, region)
+            await msg.edit_text(
+                report_text(profile),
+                parse_mode=ParseMode.HTML,
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🔎 CHECK ANOTHER", callback_data="number_help")],
+                    [InlineKeyboardButton("🏠 HOME", callback_data="go_home")],
+                    [InlineKeyboardButton("💬 SUPPORT", url=SUPPORT_GROUP)],
+                ]),
+            )
         except HTTPException as exc:
-            await update.effective_message.reply_text("❌ " + str(exc.detail))
-            return
-
-        caller_name = await asyncio.to_thread(lookup_public_caller_name, d["e164"])
-
-        def val(x):
-            return str(x) if x not in (None, "", []) else "Not available"
-
-        msg = (
-            "✦ <b>NUMBER REPORT</b> ✦\n"
-            "━━━━━━━━━━━━━━━━━━━━\n"
-            f"📱 <b>Number:</b> <code>{val(d['international_format'])}</code>\n"
-            f"👤 <b>Public caller name:</b> {val(caller_name)}\n"
-            f"🌍 <b>Country:</b> {val(d['country'])}\n"
-            f"☎️ <b>Calling code:</b> +{d['country_code']}\n"
-            f"📍 <b>Region:</b> {val(d['region_code'])}\n"
-            f"🗺️ <b>Area / Region:</b> {val(d['area_region'])}\n"
-            f"📡 <b>Carrier metadata:</b> {val(d['carrier'])}\n"
-            f"📋 <b>Type:</b> {val(d['number_type'])}\n"
-            f"❔ <b>Possible:</b> {'✅ Yes' if d['possible'] else '❌ No'}\n"
-            f"🛡️ <b>Valid:</b> {'✅ Yes' if d['valid'] else '❌ No'}\n"
-            f"🕒 <b>Time zone:</b> {val(', '.join(d['time_zones']))}\n"
-            "━━━━━━━━━━━━━━━━━━━━\n"
-            "⚠️ <i>Carrier/location are database metadata, not live data. No private identity, address, OTP or live location.</i>"
-        )
-        await update.effective_message.reply_text(
-            msg, parse_mode="HTML", reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("🔎 CHECK ANOTHER", callback_data="number_help")],
-                [InlineKeyboardButton("🏠 HOME", callback_data="go_home")],
-                [InlineKeyboardButton("💬 SUPPORT", url=SUPPORT_GROUP)]
-            ])
-        )
+            await msg.edit_text("❌ " + str(exc.detail))
+        except Exception:
+            await msg.edit_text("❌ Lookup failed. Please try again later.")
 
     async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         query = update.callback_query
         await query.answer()
-        if query.data == "go_home":
+        if query.data == "number_help":
             await query.message.reply_text(
-                "✦ <b>SMART NUMBER INFO</b> ✦\nWelcome back! Choose an option below.",
-                parse_mode="HTML", reply_markup=HOME_KEYBOARD
+                "🔎 Send: <code>/number +919876543210</code>",
+                parse_mode=ParseMode.HTML, reply_markup=home_keyboard
             )
-        elif query.data == "number_help":
-            await query.message.reply_text(
-                "🔎 <b>Send:</b> <code>/number +919876543210</code>",
-                parse_mode="HTML", reply_markup=HOME_KEYBOARD
-            )
-        elif query.data == "how_to_use":
-            await help_cmd(update, context)
+        elif query.data == "go_home":
+            await start_cmd(update, context)
 
-    bot.add_handler(CommandHandler("start", start))
+    bot.add_handler(CommandHandler("start", start_cmd))
     bot.add_handler(CommandHandler("help", help_cmd))
-    bot.add_handler(CommandHandler("owner", owner_cmd))
-    from telegram.ext import CallbackQueryHandler
-    bot.add_handler(CallbackQueryHandler(menu_callback))
-
     bot.add_handler(CommandHandler("number", number_cmd))
+    bot.add_handler(CallbackQueryHandler(menu_callback))
     await bot.initialize()
     await bot.start()
     await bot.updater.start_polling(drop_pending_updates=True)
@@ -233,27 +180,38 @@ async def lifespan(application: FastAPI):
             await bot.shutdown()
 
 
-app = FastAPI(title="SMART NUMBER INFO API", version="1.1.0", lifespan=lifespan)
+app = FastAPI(title="SMART NUMBER INTELLIGENCE", version="2.0.0", lifespan=lifespan)
 
 
 @app.get("/", response_class=HTMLResponse)
 async def home():
-    return """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>SMART NUMBER INFO</title></head><body style="font:16px system-ui;background:#0b1020;color:white;padding:30px"><h1>SMART NUMBER INFO API</h1><p>Telegram bot service and number metadata API.</p><a style="color:#9ab4ff" href="/docs">API Docs</a> · <a style="color:#9ab4ff" href="/health">Health</a></body></html>"""
+    return """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>SMART NUMBER INTELLIGENCE</title></head>
+    <body style="font:16px system-ui;background:#0b1020;color:white;padding:30px">
+    <h1>SMART NUMBER INTELLIGENCE</h1><p>Multi-provider phone-number metadata service.</p>
+    <a style="color:#9ab4ff" href="/docs">API Docs</a> ·
+    <a style="color:#9ab4ff" href="/health">Health</a></body></html>"""
 
 
 @app.get("/health")
 async def health():
-    return {"status":"ok","service":"SMART NUMBER INFO API","version":app.version,
-            "telegram_bot_configured":bool(BOT_TOKEN),
-            "owner_configured":bool(OWNER_ID),
-            "support_group_configured":bool(SUPPORT_GROUP),
-            "channel_configured":bool(CHANNEL)}
+    return {
+        "status": "ok",
+        "service": "SMART NUMBER INTELLIGENCE",
+        "version": app.version,
+        "telegram_bot_configured": bool(BOT_TOKEN),
+        "api_key_protection": bool(API_KEY),
+        "providers": engine.provider_infos(),
+    }
 
 
 @app.get("/api/lookup")
 @app.get("/api/v1/number")
-async def api_lookup(number: str = Query(..., min_length=3, max_length=40),
-                     region: str | None = Query(default=None, min_length=2, max_length=2),
-                     x_api_key: str | None = Header(default=None, alias="X-API-Key")):
+async def api_lookup(
+    number: str = Query(..., min_length=3, max_length=40),
+    region: str | None = Query(default=None, min_length=2, max_length=2),
+    x_api_key: str | None = Header(default=None, alias="X-API-Key"),
+):
     protect(x_api_key)
-    return {"success":True,"data":lookup_number(number, region)}
+    profile = await scan_number(number, region)
+    return {"success": True, "data": profile.model_dump(mode="json")}
