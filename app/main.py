@@ -75,7 +75,6 @@ def report_text(profile):
         "✦ <b>SMART NUMBER INTELLIGENCE</b> ✦\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
         f"📱 <b>Number:</b> <code>{val(parsed.international)}</code>\n"
-        f"☎️ <b>National format:</b> {val(parsed.national)}\\n"
         f"🌍 <b>Country:</b> {val(countries or parsed.country_name)}\n"
         f"☎️ <b>Calling code:</b> +{parsed.country_code}\n"
         f"📍 <b>Region:</b> {val(parsed.country_iso)}\n"
@@ -86,7 +85,7 @@ def report_text(profile):
         f"🛡️ <b>Valid:</b> {'✅ Yes' if parsed.is_valid else '❌ No'}\n"
         f"🕒 <b>Time zone:</b> {val(', '.join(parsed.timezones))}\n"
         f"📊 <b>Provider validity:</b> {val(validity)}\n"
-        f"🔍 <b>Data sources:</b> {source_text}\\n"
+        f"🔍 <b>Data sources:</b> {source_text}\n"
         + (f"\n<b>Risk signals</b>\n" + "\n".join(risk_parts) if risk_parts else "")
         + "\n━━━━━━━━━━━━━━━━━━━━\n"
         "⚠️ <i>Carrier/location are provider metadata, not live tracking. "
