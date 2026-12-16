@@ -59,22 +59,35 @@ async def start_telegram():
     from telegram import Update
     from telegram.ext import Application, CommandHandler, ContextTypes
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    from telegram.constants import ParseMode
+    from telegram import BotCommand
 
     bot = Application.builder().token(BOT_TOKEN).build()
+    HOME_KEYBOARD = InlineKeyboardMarkup([
+        [InlineKeyboardButton("👑 OWNER", url=f"https://t.me/{OWNER_USERNAME}")],
+        [InlineKeyboardButton("💬 SUPPORT GROUP", url=SUPPORT_GROUP),
+         InlineKeyboardButton("📢 OFFICIAL CHANNEL", url=CHANNEL)],
+        [InlineKeyboardButton("🔎 CHECK NUMBER", callback_data="number_help"),
+         InlineKeyboardButton("📚 HOW TO USE", callback_data="how_to_use")],
+    ])
 
     async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-        keyboard = InlineKeyboardMarkup([
-            [InlineKeyboardButton("👑 OWNER", url=f"https://t.me/{OWNER_USERNAME}")],
-            [InlineKeyboardButton("💬 SUPPORT GROUP", url=SUPPORT_GROUP),
-             InlineKeyboardButton("📢 CHANNEL", url=CHANNEL)],
-        ])
+        caption = (
+            "✦ <b>SMART NUMBER INFO</b> ✦\n"
+            "<i>Fast • Simple • Public</i>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n\n"
+            "👋 <b>Welcome!</b>\n"
+            "Numbering-plan details check karne ke liye bot ka use karein.\n\n"
+            "⚡ <b>QUICK START</b>\n"
+            "<code>/number +919876543210</code>\n"
+            "<code>/number 9876543210</code>\n\n"
+            "🌐 Country • Code • Region • Carrier metadata\n"
+            "📱 Number type • Validity • Time zone\n\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "🛡️ <b>Privacy:</b> Subscriber identity, private address, OTP ya live location provide nahi hoti."
+        )
         await update.effective_message.reply_text(
-            "✨ SMART NUMBER INFO BOT\n\n"
-            "Number details ke liye:\n/number +919876543210\n"
-            "India local number: /number 9876543210\n\n"
-            "/help - Help\n"
-            "Note: Private identity, address, OTP ya live location nahi milti.",
-            reply_markup=keyboard
+            caption, parse_mode=ParseMode.HTML, reply_markup=HOME_KEYBOARD
         )
 
     async def owner_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -88,10 +101,25 @@ async def start_telegram():
 
     async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text(
-            "Use: /number +919876543210\n"
-            "India local format: /number 9876543210\n"
-            "Country, code, type, validity aur available carrier/region metadata."
+            "📚 <b>SMART NUMBER INFO — HELP</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "🔎 <b>International:</b> <code>/number +919876543210</code>\n"
+            "🇮🇳 <b>India:</b> <code>/number 9876543210</code>\n\n"
+            "Results may include country, calling code, region, numbering-plan carrier metadata, number type, validity and time zones.\n\n"
+            "⚠️ Carrier/location are database estimates, not live network data. Private identity, address, OTP or live location are not available.",
+            parse_mode="HTML", reply_markup=HOME_KEYBOARD
         )
+
+    async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+        query = update.callback_query
+        await query.answer()
+        if query.data == "number_help":
+            await query.message.reply_text(
+                "🔎 <b>NUMBER LOOKUP</b>\nSend a command like:\n<code>/number +919876543210</code>",
+                parse_mode="HTML", reply_markup=HOME_KEYBOARD
+            )
+        elif query.data == "how_to_use":
+            await help_cmd(update, context)
 
     async def number_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not context.args:
@@ -114,25 +142,51 @@ async def start_telegram():
             return str(x) if x not in (None, "", []) else "Not available"
 
         msg = (
-            "📱 SMART NUMBER INFO\n━━━━━━━━━━━━━━━━━━\n"
-            f"Number: {val(d['international_format'])}\n"
-            f"Country: {val(d['country'])}\n"
-            f"Country code: +{d['country_code']}\n"
-            f"Region: {val(d['region_code'])}\n"
-            f"Location metadata: {val(d['location_description'])}\n"
-            f"Carrier metadata: {val(d['carrier'])}\n"
-            f"Type: {val(d['number_type'])}\n"
-            f"Possible: {'Yes' if d['possible'] else 'No'}\n"
-            f"Valid: {'Yes' if d['valid'] else 'No'}\n"
-            f"Time zone: {val(', '.join(d['time_zones']))}\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "⚠️ Carrier/location are database metadata, not live data. No private identity, address, OTP or live location."
+            "✦ <b>NUMBER REPORT</b> ✦\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            f"📱 <b>Number:</b> <code>{val(d['international_format'])}</code>\n"
+            f"🌍 <b>Country:</b> {val(d['country'])}\n"
+            f"☎️ <b>Calling code:</b> +{d['country_code']}\n"
+            f"📍 <b>Region:</b> {val(d['region_code'])}\n"
+            f"🗺️ <b>Location metadata:</b> {val(d['location_description'])}\n"
+            f"📡 <b>Carrier metadata:</b> {val(d['carrier'])}\n"
+            f"📋 <b>Type:</b> {val(d['number_type'])}\n"
+            f"❔ <b>Possible:</b> {'✅ Yes' if d['possible'] else '❌ No'}\n"
+            f"🛡️ <b>Valid:</b> {'✅ Yes' if d['valid'] else '❌ No'}\n"
+            f"🕒 <b>Time zone:</b> {val(', '.join(d['time_zones']))}\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "⚠️ <i>Carrier/location are database metadata, not live data. No private identity, address, OTP or live location.</i>"
         )
-        await update.effective_message.reply_text(msg)
+        await update.effective_message.reply_text(
+            msg, parse_mode="HTML", reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🔎 CHECK ANOTHER", callback_data="number_help")],
+                [InlineKeyboardButton("🏠 HOME", callback_data="go_home")],
+                [InlineKeyboardButton("💬 SUPPORT", url=SUPPORT_GROUP)]
+            ])
+        )
+
+    async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+        query = update.callback_query
+        await query.answer()
+        if query.data == "go_home":
+            await query.message.reply_text(
+                "✦ <b>SMART NUMBER INFO</b> ✦\nWelcome back! Choose an option below.",
+                parse_mode="HTML", reply_markup=HOME_KEYBOARD
+            )
+        elif query.data == "number_help":
+            await query.message.reply_text(
+                "🔎 <b>Send:</b> <code>/number +919876543210</code>",
+                parse_mode="HTML", reply_markup=HOME_KEYBOARD
+            )
+        elif query.data == "how_to_use":
+            await help_cmd(update, context)
 
     bot.add_handler(CommandHandler("start", start))
     bot.add_handler(CommandHandler("help", help_cmd))
     bot.add_handler(CommandHandler("owner", owner_cmd))
+    from telegram.ext import CallbackQueryHandler
+    bot.add_handler(CallbackQueryHandler(menu_callback))
+
     bot.add_handler(CommandHandler("number", number_cmd))
     await bot.initialize()
     await bot.start()
