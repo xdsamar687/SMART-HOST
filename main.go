@@ -22,7 +22,12 @@ const (
 
 const helpText = "✦ SMART PHONE INTELLIGENCE ✦\n\nSend a phone number with country code, e.g. +919876543210\n\nCommands:\n/number +919876543210 - Public numbering details\n/verify - Verify your own number by sharing your Telegram contact\n/id - Show your Telegram ID\n/help\n\nVerification only confirms a contact you voluntarily share from your own Telegram account. Number reports contain public numbering metadata, not private subscriber identity or live location."
 
-func contactRequestKeyboard() tgbotapi.ReplyKeyboardMarkup {\n\tbutton := tgbotapi.KeyboardButton{Text: "📱 Share my own phone number", RequestContact: true}\n\treturn tgbotapi.NewReplyKeyboard(tgbotapi.NewKeyboardButtonRow(button))\n}\n\nfunc startKeyboard() tgbotapi.InlineKeyboardMarkup {
+func contactRequestKeyboard() tgbotapi.ReplyKeyboardMarkup {
+	button := tgbotapi.KeyboardButton{Text: "📱 Share my own phone number", RequestContact: true}
+	return tgbotapi.NewReplyKeyboard(tgbotapi.NewKeyboardButtonRow(button))
+}
+
+func startKeyboard() tgbotapi.InlineKeyboardMarkup {
 	return tgbotapi.NewInlineKeyboardMarkup(
 		tgbotapi.NewInlineKeyboardRow(
 			tgbotapi.NewInlineKeyboardButtonURL("💬 Support Group", supportURL),
