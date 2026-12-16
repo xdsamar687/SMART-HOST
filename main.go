@@ -64,19 +64,66 @@ func lookup(raw string) string {
 	if !number.IsValid(raw) {
 		return "❌ Number valid format mein nahi lag raha."
 	}
+
+	// Use offline libphonenumber metadata for broad prefix-based details.
+	// These are numbering-plan estimates, not subscriber or live-network data.
+	parsed, parseErr := phonenumbers.Parse(raw, phonenumbers.UNKNOWN_REGION)
+	lineType := "Unavailable"
+	region := "Unavailable"
 	carrier := strings.TrimSpace(n.Carrier)
 	if carrier == "" {
-		carrier = "Provider data unavailable"
+		carrier = "Unavailable"
+	}
+	timeZones := "Unavailable"
+	if parseErr == nil {
+		switch phonenumbers.GetNumberType(parsed) {
+		case phonenumbers.FIXED_LINE:
+			lineType = "Fixed line"
+		case phonenumbers.MOBILE:
+			lineType = "Mobile"
+		case phonenumbers.FIXED_LINE_OR_MOBILE:
+			lineType = "Fixed line or mobile"
+		case phonenumbers.TOLL_FREE:
+			lineType = "Toll-free"
+		case phonenumbers.PREMIUM_RATE:
+			lineType = "Premium rate"
+		case phonenumbers.SHARED_COST:
+			lineType = "Shared cost"
+		case phonenumbers.VOIP:
+			lineType = "VoIP"
+		case phonenumbers.PERSONAL_NUMBER:
+			lineType = "Personal number"
+		case phonenumbers.PAGER:
+			lineType = "Pager"
+		case phonenumbers.UAN:
+			lineType = "Universal access number"
+		case phonenumbers.VOICEMAIL:
+			lineType = "Voicemail"
+		default:
+			lineType = "Unknown"
+		}
+		if value, err := phonenumbers.GetGeocodingForNumber(parsed, "en"); err == nil && strings.TrimSpace(value) != "" {
+			region = value
+		}
+		if value, err := phonenumbers.GetCarrierForNumber(parsed, "en"); err == nil && strings.TrimSpace(value) != "" {
+			carrier = value + " (prefix metadata; may be outdated)"
+		}
+		if values, err := phonenumbers.GetTimezonesForNumber(parsed); err == nil && len(values) > 0 {
+			timeZones = strings.Join(values, ", ")
+		}
 	}
 
-	// Indian national display convention omits the trunk prefix "0"
-	// from the parser's national-format output.
+	// Keep standard grouping, but omit India's national trunk prefix.
 	national := n.Local
 	if n.CountryCode == 91 {
 		national = strings.TrimPrefix(national, "0")
 	}
 
-	return fmt.Sprintf("✦ SMART PHONE INTELLIGENCE ✦\n━━━━━━━━━━━━━━━━━━━━\n📱 Number: %s\n🌍 Country: %s\n☎️ Calling code: +%d\n📞 National format: %s\n🌐 International format: +%s\n📡 Carrier metadata: %s\n🛡️ Valid: %t\n━━━━━━━━━━━━━━━━━━━━\nℹ️ Data is numbering-plan metadata, not subscriber identity or live location.", n.E164, n.Country, n.CountryCode, national, n.International, carrier, n.Valid)
+	possible := true
+	if parseErr == nil {
+		possible = phonenumbers.IsPossibleNumber(parsed)
+	}
+	return fmt.Sprintf("✦ SMART PHONE INTELLIGENCE ✦\n━━━━━━━━━━━━━━━━━━━━\n📱 Number: %s\n🌍 Country: %s\n☎️ Calling code: +%d\n📞 National format: %s\n🌐 International format: +%s\n📍 Prefix region: %s\n📡 Carrier metadata: %s\n📋 Line type: %s\n❔ Possible: %t\n🛡️ Valid: %t\n🕒 Time zone metadata: %s\n━━━━━━━━━━━━━━━━━━━━\nℹ️ Region, carrier and time zone are offline numbering-prefix estimates. They may be unavailable or outdated and do not show the subscriber’s current location or identity.", n.E164, n.Country, n.CountryCode, national, n.International, region, carrier, lineType, possible, n.Valid, timeZones)
 }
 
 func main() {
